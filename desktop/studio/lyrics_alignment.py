@@ -329,7 +329,8 @@ def whisper_align(audio,jobs,language):
             a,b=round(job['t0']*16000),min(len(wav),round(job['t1']*16000))
             if not 3200 <= b-a <= 30*16000:raise ValueError(ui_text('Fenêtre vocale invalide.', 'Invalid vocal window.'))
             mel=whisper.log_mel_spectrogram(whisper.pad_or_trim(wav[a:b]),model.dims.n_mels).to(model.device)
-            aligned=find_alignment(model,tokenizer,tokenizer.encode(' '+job['text']),mel,(b-a)//160)
+            aligned=reacue_transcribe.on_whisper_device(model, lambda: find_alignment(
+                model,tokenizer,tokenizer.encode(' '+job['text']),mel.to(model.device),(b-a)//160))
             # Match by normalized character spans to rejoin apostrophes exactly
             # as the reference spells them, retaining acoustic boundaries.
             from lyrics_reference import key, tokens

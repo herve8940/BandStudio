@@ -95,7 +95,7 @@ def separate(audio, output, model, engine, quality='standard'):
         net=load_model(torch.load(checkpoint,map_location='cpu',weights_only=False))
     else:
         net=get_model(model)
-    # Keep the complete song and output on the CPU; only model chunks use CUDA.
+    # Keep the complete song and output on the CPU; model chunks can use CUDA or Metal.
     x, sr = sf.read(audio, dtype='float32', always_2d=True)
     x = convert_audio(torch.from_numpy(x.T), sr, net.samplerate, net.audio_channels)
     ref = x.mean(0)
@@ -212,6 +212,8 @@ def execute(a):
     os.environ['REACUE_CPU_THREADS']='4'
     os.environ['HF_HUB_OFFLINE']='1'
     sys.path.insert(0,str(engine))
+    import reacue_metal
+    reacue_metal.configure()
     from compute import versions
     versions(a.command)
     progress(a.output, a.command)

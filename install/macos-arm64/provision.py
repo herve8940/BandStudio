@@ -1,0 +1,183 @@
+"""Prepare a complete user-owned ARM runtime, then switch the app atomically."""
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+RESOURCES = Path(__file__).resolve().parent
+SUPPORT = Path.home() / 'Library/Application Support/BandStudio'
+APPLICATION = Path.home() / 'Applications/BandStudio.app'
+STEPS = ('Audio et séparation', 'Paroles et alignement', 'Rythme et éléments de batterie',
+         'Accords', 'Transcription batterie', 'Structure', 'Chant, chœurs et création', 'Vérification et activation')
+
+
+def run(*args, **kwargs):
+    subprocess.run(args, check=True, **kwargs)
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def config(app):
+    path = app / 'Contents/Resources/studio.json'
+    if not app.exists():
+        return {}
+    return json.loads(path.read_text())
+
+
+def clone(source, target):
+    # Copy once into a separate directory. A failed copy is never used on retry.
+    with tempfile.TemporaryDirectory(dir=target.parent) as work:
+        staged = Path(work) / 'copy'
+        run('/bin/cp', '-cR', source, staged)
+        staged.rename(target)
+
+
+def setup(engine, previous):
+    uv = RESOURCES / 'bin/uv'
+    base = engine / '.venv/bin/python'
+    os.environ.update(PATH=str(uv.parent) + ':/usr/bin:/bin:/usr/sbin:/sbin',
+                      TORCH_HOME=str(engine / 'torch-cache'), REAPER_RESOURCE_PATH=str(engine / 'worker-state'),
+                      REACUE_WORDS_ENGINE='auto', REACUE_WORDS_LANGS='fr,en,es', REACUE_LYRICS_MODEL='small',
+                      REACUE_DRUMS_ACCEPT='yes', REACUE_STRUCTURE_ACCEPT='yes', PYTHONNOUSERSITE='1',
+                      PYTORCH_ENABLE_MPS_FALLBACK='1', PYTHONUNBUFFERED='1')
+    os.environ.pop('VIRTUAL_ENV', None)
+    os.environ.pop('HF_HUB_OFFLINE', None)
+    os.chdir(engine)
+    def environment(name):
+        folder = engine / name
+        if not (folder / 'bin/python').is_file():
+            run(uv, 'venv', '--python', '3.12.15', folder)
+        return folder / 'bin/python'
+
+    def pip(python, *args):
+        run(uv, 'pip', 'install', '--python', python, *args)
+
+    def core():
+        environment('.venv')
+        pip(base, '-r', 'requirements-stems.txt', 'torch==2.5.1', 'torchaudio==2.5.1',
+            'scipy==1.13.1', 'librosa==0.11.0', 'numba==0.62.1', 'llvmlite==0.45.1',
+            'imageio-ffmpeg==0.6.0', 'soundfile==0.13.1', 'reportlab==4.4.10', 'qrcode[pil]==8.2',
+            'beat-this==1.1.0', 'rotary-embedding-torch==0.6.5', 'soxr==0.3.7', 'gdown==5.2.0')
+        # These workers have compatible requirements. Share the same Torch installation.
+        for alias in ('.venv-demucs', '.venv-words', '.venv-chords', '.venv-drums'):
+            path = engine / alias
+            if not path.is_symlink():
+                path.symlink_to('.venv')
+        tools = engine / 'import-tools'
+        tools.mkdir(exist_ok=True)
+        ffmpeg, = (engine / '.venv').glob('lib/python*/site-packages/imageio_ffmpeg/binaries/ffmpeg-*')
+        if not (tools / 'ffmpeg').exists():
+            (tools / 'ffmpeg').symlink_to(os.path.relpath(ffmpeg, tools))
+        run(tools / 'ffmpeg', '-version')
+        checkpoints = engine / 'torch-cache/hub/checkpoints'
+        checkpoints.mkdir(parents=True, exist_ok=True)
+        for name, checksum in json.loads((RESOURCES / 'demucs.json').read_text()).items():
+            path = checkpoints / name
+            if path.is_file() and digest(path) == checksum:
+                continue
+            old = previous / 'torch-cache/hub/checkpoints' / name if previous else None
+            if old and old.is_file() and digest(old) == checksum:
+                shutil.copy2(old, path)
+                continue
+            url = 'https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/' + name
+            temp = path.with_suffix('.part')
+            with urllib.request.urlopen(url, timeout=120) as src, temp.open('wb') as out:
+                shutil.copyfileobj(src, out)
+            if digest(temp) != checksum:
+                raise ValueError('Empreinte du modèle Demucs incorrecte : ' + name)
+            temp.replace(path)
+
+    def component(name):
+        run('/bin/bash', engine / 'install' / ('install_' + name + '_mac.sh'), 'fr')
+
+    def rhythm():
+        for name in ('rhythm', 'drumsep'):
+            run(base, engine / 'tools/setup_studio_models.py', engine, name)
+        run(base, '-c', 'from beat_this.inference import Audio2Frames; import soxr, demucs')
+
+    def creative():
+        python = environment('.venv-creative')
+        pip(python, 'torch==2.5.1', 'torchaudio==2.5.1', 'numpy==1.26.4', 'soundfile==0.13.1',
+            'transformers==4.44.2', 'sentencepiece==0.2.0', 'safetensors==0.4.5', 'onnxruntime==1.20.1')
+        run(python, engine / 'tools/setup_studio_creative.py', engine)
+        run(python, '-c', 'import onnxruntime; from transformers import MusicgenForConditionalGeneration')
+
+    # Scripts use relative model paths. The candidate's permanent path also
+    # keeps Python shebangs and venv references valid after activation.
+    actions = [core, lambda: component('words'), rhythm, lambda: component('chords'),
+               lambda: component('drums'), lambda: component('structure'), creative]
+    markers = engine / '.installer'
+    markers.mkdir(exist_ok=True)
+    for i, action in enumerate(actions):
+        print(f'BANDSTUDIO_STEP {i+1}/8 {STEPS[i]}', flush=True)
+        marker = markers / str(i)
+        if not marker.exists():
+            action()
+            marker.touch()
+
+
+def activate(app, candidate):
+    app.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=app.parent) as tmp:
+        staged = Path(tmp) / 'BandStudio.app'
+        run('/usr/bin/ditto', RESOURCES / 'BandStudio.app', staged)
+        old_config = config(app)
+        (staged / 'Contents/Resources/studio.json').write_text(json.dumps({**old_config, 'runtime': str(candidate)}))
+        run('/usr/bin/codesign', '--force', '--sign', '-', staged)
+        run('/usr/bin/codesign', '--verify', '--deep', '--strict', staged)
+        if app.exists():
+            # RENAME_SWAP keeps the existing app valid up to the instant of commit.
+            libc = ctypes.CDLL(None, use_errno=True)
+            if libc.renamex_np(os.fsencode(staged), os.fsencode(app), 2) != 0:
+                raise OSError(ctypes.get_errno(), 'Impossible de remplacer BandStudio')
+            backups = SUPPORT / 'PreviousVersions'
+            backups.mkdir(exist_ok=True)
+            staged.rename(backups / ('BandStudio-' + Path(tmp).name + '.app'))
+        else:
+            staged.rename(app)
+
+
+def install():
+    if platform.system() != 'Darwin' or platform.machine() != 'arm64' or os.geteuid() == 0:
+        raise RuntimeError('Lance cet installeur depuis ton compte sur un Mac Apple Silicon.')
+    SUPPORT.mkdir(parents=True, exist_ok=True)
+    with (SUPPORT / '.installer.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        source = RESOURCES / 'Engine'
+        candidate = SUPPORT / ('Engine-complet-' + (RESOURCES / 'payload-id').read_text().strip())
+        old = config(APPLICATION).get('runtime')
+        if not candidate.exists():
+            clone(source, candidate)
+        previous = Path(old).expanduser() if old else None
+        if previous and previous != candidate:
+            for name in ('words','drumsep','drums','structure','rhythm','creative','chords'):
+                source = previous / name
+                if source.is_dir() and not source.is_symlink() and not (candidate / name).exists():
+                    clone(source, candidate / name)
+        setup(candidate, previous)
+        print('BANDSTUDIO_STEP 8/8 ' + STEPS[-1], flush=True)
+        for name in ('', '-demucs', '-words', '-chords', '-drums', '-structure', '-creative'):
+            python = candidate / ('.venv' + name) / 'bin/python'
+            run(python, '-c', "import platform, torch; assert platform.machine() == 'arm64'")
+        run(candidate / '.venv/bin/python', '-c', 'import librosa, soundfile, reportlab, qrcode, demucs, beat_this')
+        (candidate / '.complete-arm64-v1').touch()
+        running = subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x','BandStudio'],capture_output=True)
+        if running.returncode != 1:
+            raise RuntimeError('Quitte BandStudio, puis clique sur Reprendre.')
+        activate(APPLICATION, candidate)
+        print('BANDSTUDIO_DONE', flush=True)
+
+
+if __name__ == '__main__':
+    install()

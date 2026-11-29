@@ -111,6 +111,9 @@ def probabilities(audio: str, ChordNet, status=None):
     import numpy as np
     import torch
     _write_status(status, 'running', step='Préparation harmonique')
+    import reacue_metal
+    reacue_metal.configure()
+    target = reacue_metal.device(torch)
     feat = cqt(audio)
     x = torch.tensor(feat, dtype=torch.float32)
     probs = []
@@ -122,7 +125,22 @@ def probabilities(audio: str, ChordNet, status=None):
         net.load_state_dict(sd["net"])
         net.eval()
         with torch.no_grad():
-            probs.append([np.asarray(p, dtype=np.float32) for p in net.inference(x)])
+            if target == "mps":
+                # The upstream LSTM creates its initial state explicitly on CPU or CUDA.
+                net.init_hidden = lambda batch, dim: tuple(
+                    x.new_zeros((2, batch, dim // 2), device=next(net.parameters()).device) for _ in range(2))
+                try:
+                    outputs = net.to(target).inference(x.to(target))
+                except (RuntimeError, TypeError) as error:
+                    if not reacue_metal.is_device_error(error):
+                        raise
+                    net.cpu()
+                    reacue_metal.cpu_fallback(error)
+                    target = "cpu"
+                    outputs = net.inference(x)
+            else:
+                outputs = net.inference(x)
+            probs.append([np.asarray(p, dtype=np.float32) for p in outputs])
         _write_status(status, "running", step=f"Réseau {i + 1} sur {N_MODELS}", done=i+1, total=N_MODELS)
     return [np.mean([p[k] for p in probs], axis=0) for k in range(len(probs[0]))]
 

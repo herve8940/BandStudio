@@ -100,6 +100,8 @@ def check(engine,app=None):
             if manifest.get('schema')!=1 or manifest.get('runtime')!=1:raise ValueError(ui_text('Une nouvelle installation complète est nécessaire.', 'A new full installation is required.'))
             revision=manifest.get('commit','')
             if not re.fullmatch('[0-9a-f]{40}',revision):raise ValueError(ui_text('Révision de mise à jour invalide.', 'Invalid update revision.'))
+            if (engine/'.complete-arm64-v1').is_file() and not manifest.get('arm64EngineInstaller'):
+                return {'state':'current','message':ui_text('Les moteurs Apple Silicon sont à jour.', 'Apple Silicon engines are up to date.')}
             if current.get('commit')==revision:return {'state':'current','message':ui_text('BandStudio est à jour.', 'BandStudio is up to date.')}
             asset=manifest['platforms'][platform_key()]
             if not re.fullmatch('[0-9a-f]{64}',asset['sha256']):raise ValueError(ui_text('Empreinte invalide.', 'Invalid checksum.'))

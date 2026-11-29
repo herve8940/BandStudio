@@ -25,6 +25,12 @@ def device(torch):
     return "cpu"
 
 
+def is_device_error(error):
+    message = str(error).lower()
+    return any(term in message for term in ("mps", "metal", "out of memory", "placeholder storage",
+                                             "not implemented for", "mpsgraph"))
+
+
 def cpu_fallback(error):
     warnings.warn(f"Metal (MPS) unavailable for this model; retrying on CPU: {error}",
                   RuntimeWarning, stacklevel=2)

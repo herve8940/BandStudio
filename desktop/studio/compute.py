@@ -1,10 +1,11 @@
-"""CUDA selection for standalone audio workers, with bounded-memory CPU recovery."""
+"""GPU selection for standalone audio workers, with bounded-memory CPU recovery."""
 from ui_language import ui_text
 import gc
 from importlib import metadata
 import os
 
 import diagnostics
+import reacue_metal
 
 
 def versions(task):
@@ -28,7 +29,12 @@ def select_device(torch):
     if os.environ.get('REACUE_DEVICE', 'auto').lower() == 'cpu':
         return info
     try:
-        if torch.cuda.is_available():
+        if reacue_metal.device(torch) == 'mps':
+            probe = torch.ones(1, device='mps') * 2
+            torch.mps.synchronize()
+            del probe
+            info.update(device='mps', gpu='Apple Silicon (Metal/MPS)')
+        elif torch.cuda.is_available():
             probe = torch.ones(1, device='cuda') * 2
             torch.cuda.synchronize()
             del probe
@@ -36,7 +42,7 @@ def select_device(torch):
             info.update(device='cuda', gpu=props.name, vram_mb=props.total_memory // (1024 * 1024),
                         cuda=str(torch.version.cuda))
     except (RuntimeError, OSError) as error:
-        info['fallback'] = ui_text('CUDA indisponible : ', 'CUDA unavailable: ') + str(error)[:300]
+        info['fallback'] = str(error)[:300]
     return info
 
 
@@ -52,18 +58,20 @@ def run(torch, task, action, *, cleanup=lambda: None, notify=lambda info: None):
     notify(info)
     try:
         return action(info), info
-    except RuntimeError as error:
-        if info['device'] != 'cuda' or not cuda_error(error):raise
+    except (RuntimeError, TypeError) as error:
+        if not ((info['device'] == 'cuda' and cuda_error(error)) or
+                (info['device'] == 'mps' and reacue_metal.is_device_error(error))):
+            raise
         reason = str(error)[:300]
     # Leave the exception handler so failed GPU tensors are no longer retained
     # by its traceback. Move the model before releasing cached allocations.
     cleanup()
     gc.collect()
-    try:torch.cuda.empty_cache()
+    try:getattr(torch, info['device']).empty_cache()
     except RuntimeError:pass
     info = {**info, 'device': 'cpu', 'fallback': reason}
     diagnostics.event('analysis.fallback', task=task, **info)
-    print(ui_text('Mémoire GPU ou calcul CUDA indisponible : reprise sur le processeur.', 'GPU memory or CUDA unavailable. Retrying on CPU.'), flush=True)
+    print(ui_text('Calcul GPU indisponible : reprise sur le processeur.', 'GPU processing unavailable. Retrying on CPU.'), flush=True)
     notify(info)
     return action(info), info
 
