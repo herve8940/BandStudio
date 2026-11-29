@@ -43,10 +43,72 @@ def clone(source, target):
         staged.rename(target)
 
 
+# Probes run in the worker's own interpreter with external model access disabled.
+# Existing installs, interrupted downloads and locally removed components all use this path.
+PROBES = [
+    ('', """import demucs, librosa, numpy, reportlab, qrcode, scipy, soundfile, torch, torchaudio
+assert Path('import-tools/ffmpeg').is_file()
+assert numpy.__version__ == '1.26.4' and torch.__version__.split('+')[0] == '2.5.1'
+assert all(Path('torch-cache/hub/checkpoints', n).is_file() for n in models)
+"""),
+    ('-words', """import whisper, reacue_transcribe as transcription, reacue_words as words
+from torchaudio.functional import forced_align
+assert transcription.model_file('small') and all(words.model_files(lang, download=False)['weights'] for lang in ('fr','en','es'))
+"""),
+    ('-demucs', """from beat_this.inference import Audio2Frames
+import soxr
+from setup_studio_models import DRUM_SHA256
+from setup_studio_rhythm import SHA256
+assert checksum('rhythm/final0.ckpt') == SHA256 and checksum('drumsep/49469ca8.th') == DRUM_SHA256
+"""),
+    ('-chords', """import librosa, scipy, reacue_chords as c
+assert all((c.REPO/'cache_data'/(c.MODEL_NAME % i + '.sdict')).is_file() for i in range(c.N_MODELS))
+c.load_repo()
+"""),
+    ('-drums', """import reacue_drums as d
+assert d.weights_path().is_file()
+d.load_model()
+"""),
+    ('-structure', """import reacue_structure as s
+assert all((s.ckpts_dir()/name).is_file() for name in s.CKPTS)
+assert all(any((s.STRUCT_DIR/'hf/hub'/name/'snapshots').glob('*/*')) for name in s.HF_REPOS)
+s.load_app()
+"""),
+    ('-creative', """import onnxruntime
+from transformers import MusicgenForConditionalGeneration
+from setup_studio_creative import KARAOKE_SHA
+assert checksum('creative/UVR_MDXNET_KARA_2.onnx') == KARAOKE_SHA
+assert Path('creative/musicgen-small/model.safetensors').is_file()
+"""),
+]
+
+
+def ready(engine, index, models):
+    name, probe = PROBES[index]
+    python = engine / ('.venv' + name) / 'bin/python'
+    if not python.is_file():
+        return False
+    script = """import hashlib, platform, sys
+from pathlib import Path
+sys.path.insert(0, 'tools')
+assert platform.machine() == 'arm64'
+def checksum(filename):
+    with open(filename, 'rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+"""
+    try:
+        result = subprocess.run([python, '-c', script + 'models = ' + repr(models) + '\n' + probe],
+                                env={**os.environ, 'HF_HUB_OFFLINE':'1'}, cwd=engine,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
 def setup(engine, previous):
     uv = RESOURCES / 'bin/uv'
     base = engine / '.venv/bin/python'
-    os.environ.update(PATH=str(uv.parent) + ':/usr/bin:/bin:/usr/sbin:/sbin',
+    os.environ.update(PATH=str(uv.parent) + ':/usr/bin:/bin:/usr/sbin:/sbin', BANDSTUDIO_TOOL_DIR=str(uv.parent),
                       TORCH_HOME=str(engine / 'torch-cache'), REAPER_RESOURCE_PATH=str(engine / 'worker-state'),
                       REACUE_WORDS_ENGINE='auto', REACUE_WORDS_LANGS='fr,en,es', REACUE_LYRICS_MODEL='small',
                       REACUE_DRUMS_ACCEPT='yes', REACUE_STRUCTURE_ACCEPT='yes', PYTHONNOUSERSITE='1',
@@ -54,10 +116,15 @@ def setup(engine, previous):
     os.environ.pop('VIRTUAL_ENV', None)
     os.environ.pop('HF_HUB_OFFLINE', None)
     os.chdir(engine)
+    models = json.loads((RESOURCES / 'demucs.json').read_text())
     def environment(name):
         folder = engine / name
         if not (folder / 'bin/python').is_file():
-            run(uv, 'venv', '--python', '3.12.15', folder)
+            native = engine / 'python312/bin/python3.12'
+            if name == '.venv' and native.is_file():
+                run(uv, 'venv', '--system-site-packages', '--python', native, folder)
+            else:
+                run(uv, 'venv', '--python', '3.12.15', folder)
         return folder / 'bin/python'
 
     def pip(python, *args):
@@ -67,22 +134,17 @@ def setup(engine, previous):
         environment('.venv')
         pip(base, '-r', 'requirements-stems.txt', 'torch==2.5.1', 'torchaudio==2.5.1',
             'scipy==1.13.1', 'librosa==0.11.0', 'numba==0.62.1', 'llvmlite==0.45.1',
-            'imageio-ffmpeg==0.6.0', 'soundfile==0.13.1', 'reportlab==4.4.10', 'qrcode[pil]==8.2',
-            'beat-this==1.1.0', 'rotary-embedding-torch==0.6.5', 'soxr==0.3.7', 'gdown==5.2.0')
-        # These workers have compatible requirements. Share the same Torch installation.
-        for alias in ('.venv-demucs', '.venv-words', '.venv-chords', '.venv-drums'):
-            path = engine / alias
-            if not path.is_symlink():
-                path.symlink_to('.venv')
+            'imageio-ffmpeg==0.6.0', 'soundfile==0.13.1', 'reportlab==4.4.10', 'qrcode[pil]==8.2')
         tools = engine / 'import-tools'
         tools.mkdir(exist_ok=True)
-        ffmpeg, = (engine / '.venv').glob('lib/python*/site-packages/imageio_ffmpeg/binaries/ffmpeg-*')
+        package = subprocess.check_output([base, '-c', 'import imageio_ffmpeg; print(imageio_ffmpeg.__file__)'], text=True).strip()
+        ffmpeg, = (Path(package).parent / 'binaries').glob('ffmpeg-*')
         if not (tools / 'ffmpeg').exists():
             (tools / 'ffmpeg').symlink_to(os.path.relpath(ffmpeg, tools))
         run(tools / 'ffmpeg', '-version')
         checkpoints = engine / 'torch-cache/hub/checkpoints'
         checkpoints.mkdir(parents=True, exist_ok=True)
-        for name, checksum in json.loads((RESOURCES / 'demucs.json').read_text()).items():
+        for name, checksum in models.items():
             path = checkpoints / name
             if path.is_file() and digest(path) == checksum:
                 continue
@@ -99,9 +161,17 @@ def setup(engine, previous):
             temp.replace(path)
 
     def component(name):
+        if name == 'structure':
+            python = engine / '.venv-structure/bin/python'
+            if not python.is_file():
+                run(uv, 'venv', '--python', '3.11', python.parents[1])
+            # Known-compatible model serialization and the torchvision ABI.
+            pip(python, 'torch==2.5.1', 'torchaudio==2.5.1', 'torchvision==0.20.1')
         run('/bin/bash', engine / 'install' / ('install_' + name + '_mac.sh'), 'fr')
 
     def rhythm():
+        pip(base, 'torch==2.5.1', 'torchaudio==2.5.1', 'numpy==1.26.4', 'beat-this==1.1.0',
+            'rotary-embedding-torch==0.6.5', 'soxr==0.3.7', 'gdown==5.2.0')
         for name in ('rhythm', 'drumsep'):
             run(base, engine / 'tools/setup_studio_models.py', engine, name)
         run(base, '-c', 'from beat_this.inference import Audio2Frames; import soxr, demucs')
@@ -119,12 +189,22 @@ def setup(engine, previous):
                lambda: component('drums'), lambda: component('structure'), creative]
     markers = engine / '.installer'
     markers.mkdir(exist_ok=True)
+    for name in ('-demucs','-words','-chords','-drums'):
+        alias = engine / ('.venv' + name)
+        if not alias.exists() and not alias.is_symlink():
+            alias.symlink_to('.venv')
     for i, action in enumerate(actions):
         print(f'BANDSTUDIO_STEP {i+1}/8 {STEPS[i]}', flush=True)
         marker = markers / str(i)
-        if not marker.exists():
-            action()
+        if ready(engine, i, models):
+            print('Déjà installé et vérifié.', flush=True)
             marker.touch()
+            continue
+        marker.unlink(missing_ok=True)
+        action()
+        if not ready(engine, i, models):
+            raise RuntimeError('Vérification incomplète : ' + STEPS[i])
+        marker.touch()
 
 
 def activate(app, candidate):
@@ -161,10 +241,20 @@ def install():
             clone(source, candidate)
         previous = Path(old).expanduser() if old else None
         if previous and previous != candidate:
-            for name in ('words','drumsep','drums','structure','rhythm','creative','chords'):
+            # Only clone environments internal to a BandStudio runtime. Relative
+            # Python aliases remain valid, while the current app stays usable.
+            for name in ('python311','python312','.venv','.venv-words','.venv-chords','.venv-drums',
+                         '.venv-creative','.venv-structure','words','drumsep','drums','structure',
+                         'rhythm','creative','chords','torch-cache','import-tools'):
                 source = previous / name
-                if source.is_dir() and not source.is_symlink() and not (candidate / name).exists():
-                    clone(source, candidate / name)
+                if not source.is_dir() or source.is_symlink() or (candidate / name).exists():
+                    continue
+                if name.startswith(('.venv', 'python')):
+                    binary = source / 'bin/python'
+                    if not binary.exists() or subprocess.run(
+                            ['lipo', binary, '-verify_arch','arm64'], capture_output=True).returncode:
+                        continue
+                clone(source, candidate / name)
         setup(candidate, previous)
         print('BANDSTUDIO_STEP 8/8 ' + STEPS[-1], flush=True)
         for name in ('', '-demucs', '-words', '-chords', '-drums', '-structure', '-creative'):
@@ -175,7 +265,10 @@ def install():
         running = subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x','BandStudio'],capture_output=True)
         if running.returncode != 1:
             raise RuntimeError('Quitte BandStudio, puis clique sur Reprendre.')
-        activate(APPLICATION, candidate)
+        if previous != candidate:
+            activate(APPLICATION, candidate)
+        else:
+            run('/usr/bin/codesign','--verify','--strict','--deep',APPLICATION)
         print('BANDSTUDIO_DONE', flush=True)
 
 

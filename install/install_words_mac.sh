@@ -22,7 +22,7 @@ LANGS="${REACUE_WORDS_LANGS:-fr,en}"
 WHISPER="${REACUE_WHISPER:-1}"
 
 [ "$(uname -s)" = "Darwin" ] || fail "ce script est pour macOS." "this script is for macOS."
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+export PATH="${BANDSTUDIO_TOOL_DIR:+$BANDSTUDIO_TOOL_DIR:}$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 command -v uv >/dev/null 2>&1 || fail "uv introuvable : installe d'abord ReaCue (Install ReaCue.command)." \
                                       "uv not found: install ReaCue first (Install ReaCue.command)."
 t "  Machine : $(uname -m) — paroles mot par mot (wav2vec2) dans $HERE/.venv-words" \

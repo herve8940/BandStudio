@@ -139,6 +139,7 @@ jobs:
           import sys
           engine = Path('desktop-build/standalone/Engine')
           shutil.copytree('desktop/studio', engine, ignore=shutil.ignore_patterns('__pycache__', '*.swift'), dirs_exist_ok=True)
+          shutil.copy2('reacue_metal.py', engine)
           python = engine / '.venv/bin/python'
           python.parent.mkdir(parents=True, exist_ok=True)
           python.symlink_to(sys.executable)

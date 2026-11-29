@@ -21,7 +21,7 @@ MUQ_REV=28847ea50cd31ac4b8b6a7dacc051ad7d1c7606a
 MUSICFM_REV=b83ebedb401bcef639b26b05c0c8bee1dc2dfe71
 
 [ "$(uname -s)" = "Darwin" ] || fail "ce script est pour macOS." "this script is for macOS."
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+export PATH="${BANDSTUDIO_TOOL_DIR:+$BANDSTUDIO_TOOL_DIR:}$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 command -v uv >/dev/null 2>&1 || fail "uv introuvable : installe d'abord ReaCue (Install ReaCue.command)." \
                                       "uv not found: install ReaCue first (Install ReaCue.command)."
 t "  Machine : $(uname -m) — analyse de structure (SongFormer) dans $HERE/.venv-structure" \

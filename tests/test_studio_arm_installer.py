@@ -29,6 +29,7 @@ def test_apple_probe_and_backend_recovery(monkeypatch):
     with pytest.raises(RuntimeError, match='shape'):
         compute.run(torch,'separate',lambda _: (_ for _ in ()).throw(RuntimeError('invalid shape')))
 
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS installer uses a POSIX file lock")
 def test_interrupted_setup_resumes_at_first_unfinished_engine(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location('arm_setup', ROOT/'install/macos-arm64/provision.py')
     module = importlib.util.module_from_spec(spec)
@@ -42,8 +43,29 @@ def test_interrupted_setup_resumes_at_first_unfinished_engine(tmp_path, monkeypa
         calls.append(args)
         raise RuntimeError('network interrupted')
     monkeypatch.setattr(module,'run',interruption)
+    (tmp_path/'demucs.json').write_text('{}')
+    monkeypatch.setattr(module, 'RESOURCES', tmp_path)
+    monkeypatch.setattr(module, 'ready', lambda engine,index,models: index == 0)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(module.os,'environ',dict(module.os.environ))
     with pytest.raises(RuntimeError,match='network interrupted'):
         module.setup(engine,None)
     assert calls[0][1].name=='install_words_mac.sh' and not (markers/'1').exists()
+
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS installer uses a POSIX file lock")
+def test_existing_engines_skip_downloads_without_receipts(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location('arm_setup', ROOT/'install/macos-arm64/provision.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    (tmp_path/'demucs.json').write_text('{}')
+    monkeypatch.setattr(module, 'RESOURCES', tmp_path)
+    monkeypatch.setattr(module.os, 'environ', dict(module.os.environ))
+    monkeypatch.chdir(tmp_path)
+    checks=[]
+    def present(engine,index,models):
+        checks.append(index)
+        return True
+    monkeypatch.setattr(module,'ready',present)
+    monkeypatch.setattr(module,'run',lambda *a,**k:pytest.fail("unexpected installation"))
+    module.setup(tmp_path,None)
+    assert checks == list(range(7))

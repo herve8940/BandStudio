@@ -20,7 +20,7 @@ fail() { echo; t "ÉCHEC : $1" "FAILED: $2"; exit 1; }
 ADTOF_REV=85c192e78f716ea0b111cc8a5ee4a8f6a3a4f8a9
 
 [ "$(uname -s)" = "Darwin" ] || fail "ce script est pour macOS." "this script is for macOS."
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+export PATH="${BANDSTUDIO_TOOL_DIR:+$BANDSTUDIO_TOOL_DIR:}$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 command -v uv >/dev/null 2>&1 || fail "uv introuvable : installe d'abord ReaCue (Install ReaCue.command)." \
                                       "uv not found: install ReaCue first (Install ReaCue.command)."
 t "  Machine : $(uname -m) — transcription de batterie (ADTOF) dans $HERE/.venv-drums" \

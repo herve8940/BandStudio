@@ -21,7 +21,7 @@ MODEL_REPO=music-x-lab/ISMIR2019-Large-Vocabulary-Chord-Recognition
 MODEL_REV=481f4ce703f8822b99f4037e9104ba1760e21ea3
 
 [ "$(uname -s)" = "Darwin" ] || fail "ce script est pour macOS." "this script is for macOS."
-export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+export PATH="${BANDSTUDIO_TOOL_DIR:+$BANDSTUDIO_TOOL_DIR:}$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 command -v uv >/dev/null 2>&1 || fail "uv introuvable : installe d'abord ReaCue (Install ReaCue.command)." \
                                       "uv not found: install ReaCue first (Install ReaCue.command)."
 t "  Machine : $(uname -m) — reconnaissance d'accords dans $HERE/.venv-chords" \

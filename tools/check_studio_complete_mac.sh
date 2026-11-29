@@ -31,9 +31,11 @@ from pathlib import Path
 config,library = map(Path,sys.argv[1:])
 library.mkdir()
 (library/'setlists.json').write_text('[]')
-config.write_text(json.dumps(dict(json.loads(config.read_text()),library=str(library))))
+legacy = library.parent/'existing-runtime'
+legacy.mkdir()
+config.write_text(json.dumps(dict(json.loads(config.read_text()),runtime=str(legacy),library=str(library))))
 PY
-"${bootstrap[@]}"
+UV_OFFLINE=true /usr/bin/sandbox-exec -p '(version 1) (allow default) (deny network-outbound (remote ip "*:*"))' "${bootstrap[@]}"
 test "$(cat "$HOME/Music/BandStudio/existing-song")" = "existing library"
 test "$(cat "$work/custom library/setlists.json")" = "[]"
 python3 - "$installed/Contents/Resources/studio.json" "$work/custom library" <<'PY'
