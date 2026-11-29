@@ -23,6 +23,8 @@ installed="$HOME/Applications/BandStudio.app"
 engine="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["runtime"])' "$installed/Contents/Resources/studio.json")"
 codesign --verify --strict --deep "$installed"
 [[ -f "$engine/.complete-arm64-v1" ]]
+/usr/bin/ditto -x -k "$installed/Contents/Resources/engine-installer.zip" "$work/repair"
+/usr/bin/codesign --verify --deep --strict "$work/repair/Installer BandStudio.app"
 "$engine/.venv/bin/python" -c 'import torch; print("ARM PyTorch", torch.__version__, "MPS available", torch.backends.mps.is_available())'
 # Exercise the real update transaction, preserving a non-default library.
 python3 - "$installed/Contents/Resources/studio.json" "$work/custom library" <<'PY'

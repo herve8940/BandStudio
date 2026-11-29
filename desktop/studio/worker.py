@@ -101,6 +101,7 @@ def separate(audio, output, model, engine, quality='standard'):
     ref = x.mean(0)
     mean, std = ref.mean(), ref.std()
     if not torch.isfinite(std) or std < 1e-8:
+        compute = {"device": "cpu", "silence": True}
         sources = torch.zeros((len(net.sources), *x.shape))
     else:
         x = (x - mean) / std
@@ -126,7 +127,7 @@ def separate(audio, output, model, engine, quality='standard'):
         sf.write(path, data.cpu().numpy().T, net.samplerate, subtype='FLOAT')
         role={'bombo':'kick','redoblante':'snare','platillos':'cymbals','toms':'toms'}.get(name,name)
         files.append(dict(role=('drum_'+role if model == '49469ca8' else name), path=str(path)))
-    write(output, dict(tracks=files, model=model,quality=quality))
+    write(output, dict(tracks=files, model=model, quality=quality, compute=compute))
 
 
 def analyze(audio, output, mode, engine, project_file=None, *, reanalyze=False):

@@ -86,9 +86,12 @@ s.load_app()
 """),
     ('-creative', """import onnxruntime
 from transformers import MusicgenForConditionalGeneration
-from setup_studio_creative import KARAOKE_SHA
+from setup_studio_creative import KARAOKE_SHA, MUSICGEN_SHA
 assert checksum('creative/UVR_MDXNET_KARA_2.onnx') == KARAOKE_SHA
-assert Path('creative/musicgen-small/model.safetensors').stat().st_size == 2364427288
+assert checksum('creative/musicgen-small/model.safetensors') == MUSICGEN_SHA
+from transformers import AutoProcessor, MusicgenConfig
+AutoProcessor.from_pretrained('creative/musicgen-small', local_files_only=True)
+MusicgenConfig.from_pretrained('creative/musicgen-small', local_files_only=True)
 """),
 ]
 
@@ -189,11 +192,12 @@ def setup(engine, previous):
         run('/bin/bash', engine / 'install' / ('install_' + name + '_mac.sh'), 'fr')
 
     def rhythm():
-        pip(base, 'torch==2.5.1', 'torchaudio==2.5.1', 'numpy==1.26.4', 'beat-this==1.1.0',
+        python = engine / '.venv-demucs/bin/python'
+        pip(python, '-r', 'requirements-stems.txt', 'torch==2.5.1', 'torchaudio==2.5.1', 'numpy==1.26.4', 'beat-this==1.1.0',
             'rotary-embedding-torch==0.6.5', 'soxr==0.3.7', 'gdown==5.2.0')
         for name in ('rhythm', 'drumsep'):
-            run(base, engine / 'tools/setup_studio_models.py', engine, name)
-        run(base, '-c', 'from beat_this.inference import Audio2Frames; import soxr, demucs')
+            run(python, engine / 'tools/setup_studio_models.py', engine, name)
+        run(python, '-c', 'from beat_this.inference import Audio2Frames; import soxr, demucs')
 
     def creative():
         python = environment('.venv-creative')
@@ -231,6 +235,10 @@ def activate(app, candidate):
     with tempfile.TemporaryDirectory(dir=app.parent) as tmp:
         staged = Path(tmp) / 'BandStudio.app'
         run('/usr/bin/ditto', RESOURCES / 'BandStudio.app', staged)
+        # Keep the same repair assistant available from the BandStudio menu
+        # after ejecting the DMG. Its nested app is the installer-free template.
+        archive = staged / 'Contents/Resources/engine-installer.zip'
+        run('/usr/bin/ditto', '-c', '-k', '--keepParent', RESOURCES.parents[1], archive)
         old_config = config(app)
         (staged / 'Contents/Resources/studio.json').write_text(json.dumps({**old_config, 'runtime': str(candidate)}))
         run('/usr/bin/codesign', '--force', '--sign', '-', staged)
@@ -268,7 +276,7 @@ def install(app=APPLICATION):
         if previous and previous != candidate:
             # Only clone environments internal to a BandStudio runtime. Relative
             # Python aliases remain valid, while the current app stays usable.
-            for name in ('python311','python312','.venv','.venv-words','.venv-chords','.venv-drums',
+            for name in ('python311','python312','.venv','.venv-demucs','.venv-words','.venv-chords','.venv-drums',
                          '.venv-creative','.venv-structure','words','drumsep','drums','structure',
                          'rhythm','creative','chords','torch-cache','import-tools'):
                 source = previous / name

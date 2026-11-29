@@ -24,7 +24,7 @@ def versions(task):
 
 
 def select_device(torch):
-    """Availability is insufficient: verify a real CUDA operation in this runtime."""
+    """Availability is insufficient: verify a real accelerator operation in this runtime."""
     info = {'device': 'cpu'}
     if os.environ.get('REACUE_DEVICE', 'auto').lower() == 'cpu':
         return info
@@ -63,6 +63,9 @@ def run(torch, task, action, *, cleanup=lambda: None, notify=lambda info: None):
                 (info['device'] == 'mps' and reacue_metal.is_device_error(error))):
             raise
         reason = str(error)[:300]
+        if os.environ.get('BANDSTUDIO_TRACE_GPU') == '1':
+            import traceback
+            traceback.print_exc()
     # Leave the exception handler so failed GPU tensors are no longer retained
     # by its traceback. Move the model before releasing cached allocations.
     cleanup()
