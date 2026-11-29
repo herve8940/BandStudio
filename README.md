@@ -14,7 +14,7 @@
 | --- | --- |
 | **Windows 11 x64** | Extrais le ZIP entier dans un dossier accessible en écriture, puis lance **BandStudio.exe**. Python et FFmpeg sont inclus. WebView2 et .NET Framework 4.8 sont requis. Les moteurs facultatifs s’installent dans **Réglages → Analyses locales**. |
 | **Mac Intel ou Apple Silicon déjà équipé** | Dans **Réglages**, vérifie les mises à jour. Une fois le téléchargement terminé, quitte BandStudio et rouvre-le. |
-| **Première installation sur Mac Apple Silicon (macOS 15 ou ultérieur)** | [Télécharge le DMG Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-macOS-arm64.dmg), ouvre-le, puis double-clique sur **Installer BandStudio.pkg**. Python, FFmpeg et les modèles de séparation des pistes sont inclus. |
+| **Première installation sur Mac Apple Silicon (macOS 15 ou ultérieur)** | [Télécharge le DMG Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg), ouvre-le, puis double-clique sur **Installer BandStudio**. L’assistant installe tous les moteurs et affiche l’avancement. |
 | **Première installation sur Mac Intel** | [Construire depuis les sources avec un moteur préparé](docs/BANDSTUDIO.md#macos). |
 
 **Nouveautés du 27 novembre 2026 · BandStudio 1.1.0**

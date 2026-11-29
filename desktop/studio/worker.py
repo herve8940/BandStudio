@@ -95,18 +95,22 @@ def separate(audio, output, model, engine, quality='standard'):
         net=load_model(torch.load(checkpoint,map_location='cpu',weights_only=False))
     else:
         net=get_model(model)
-    # Keep the complete song and output on the CPU; only model chunks use CUDA.
+    # Keep the complete song and output on the CPU; model chunks can use CUDA or Metal.
     x, sr = sf.read(audio, dtype='float32', always_2d=True)
     x = convert_audio(torch.from_numpy(x.T), sr, net.samplerate, net.audio_channels)
     ref = x.mean(0)
     mean, std = ref.mean(), ref.std()
     if not torch.isfinite(std) or std < 1e-8:
+        compute = {"device": "cpu", "silence": True}
         sources = torch.zeros((len(net.sources), *x.shape))
     else:
         x = (x - mean) / std
         shifts,overlap={'fast':(0,.1),'standard':(1,.25),'careful':(2,.5)}[quality]
         from compute import run, demucs_segment
         def inference(info):
+            if info['device'] == 'mps':
+                from reacue_metal import adapt_audio_convolutions
+                adapt_audio_convolutions(net)
             segment=demucs_segment(info)
             if segment is not None:segment=min(segment,float(getattr(net,'max_allowed_segment',getattr(net,'segment',segment))))
             counter=PassProgress(len(getattr(net,'models',[net])) * max(1,shifts))
@@ -126,7 +130,7 @@ def separate(audio, output, model, engine, quality='standard'):
         sf.write(path, data.cpu().numpy().T, net.samplerate, subtype='FLOAT')
         role={'bombo':'kick','redoblante':'snare','platillos':'cymbals','toms':'toms'}.get(name,name)
         files.append(dict(role=('drum_'+role if model == '49469ca8' else name), path=str(path)))
-    write(output, dict(tracks=files, model=model,quality=quality))
+    write(output, dict(tracks=files, model=model, quality=quality, compute=compute))
 
 
 def analyze(audio, output, mode, engine, project_file=None, *, reanalyze=False):
@@ -212,6 +216,8 @@ def execute(a):
     os.environ['REACUE_CPU_THREADS']='4'
     os.environ['HF_HUB_OFFLINE']='1'
     sys.path.insert(0,str(engine))
+    import reacue_metal
+    reacue_metal.configure()
     from compute import versions
     versions(a.command)
     progress(a.output, a.command)

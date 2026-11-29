@@ -112,6 +112,12 @@ extension StudioApp {
         try snapshot(at:snap,includeGuideStatus:kind == "showExport")
         let environment=["generate":".venv-creative","vocalsplit":".venv-creative","structure":".venv-structure","separate":".venv-demucs","drumsep":".venv-demucs","smartgrid":".venv-demucs","lyrics":".venv-words","lyricscorrect":".venv-words","chords":".venv","drums":".venv-drums"]
         let p=Process();p.executableURL=runtime.appendingPathComponent((environment[kind] ?? ".venv")+"/bin/python")
+        #if arch(arm64)
+        if let executable=p.executableURL, !FileManager.default.isExecutableFile(atPath:executable.path) {
+            let hint = engineInstaller == nil ? uiText("Ouvre l’installeur complet pour Mac Apple Silicon.", "Open the complete installer for Apple Silicon.") : uiText("Choisis « Installer tous les moteurs » dans le menu BandStudio.", "Choose Install all engines in the BandStudio menu.")
+            throw StudioError(uiText("Le moteur demandé manque. ", "This engine is missing. ") + hint)
+        }
+        #endif
         var safeArguments=arguments
         if let index=safeArguments.firstIndex(of:"--options"),index+1<safeArguments.count {
             let file=folder.appendingPathComponent("options.json")

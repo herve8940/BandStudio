@@ -7,6 +7,8 @@ from ui_language import ui_text, using_english
 import hashlib
 import json
 import math
+import os
+import sys
 from pathlib import Path
 import time
 import numpy as np
@@ -32,7 +34,11 @@ def split_vocals(audio, folder, engine):
         wave=torchaudio.functional.resample(torch.from_numpy(wave.T.copy()),sr,44100).numpy().T
     torch.set_num_threads(4)
     options=ort.SessionOptions();options.intra_op_num_threads=4;options.inter_op_num_threads=1
-    session=ort.InferenceSession(str(model),sess_options=options,providers=['CPUExecutionProvider'])
+    providers = ['CPUExecutionProvider']
+    if sys.platform == 'darwin' and os.environ.get('REACUE_DEVICE', 'auto').lower() != 'cpu' and 'CoreMLExecutionProvider' in ort.get_available_providers():
+        providers.insert(0, ('CoreMLExecutionProvider', {'MLComputeUnits': 'CPUAndGPU'}))
+    session=ort.InferenceSession(str(model),sess_options=options,providers=providers)
+    print('UVR · ' + ', '.join(session.get_providers()), flush=True)
     n_fft,hop,bins,frames=5120,1024,2048,256;chunk=hop*(frames-1);trim=n_fft//2;step=chunk//2
     mix=np.pad(wave.T,((0,0),(trim,chunk)));result=np.zeros_like(mix);weight=np.zeros(mix.shape[1],np.float32)
     window=torch.hann_window(n_fft);fade=np.hanning(chunk).astype(np.float32);input_name=session.get_inputs()[0].name
@@ -69,7 +75,19 @@ def generate(folder,engine,options):
     model=MusicgenForConditionalGeneration.from_pretrained(str(model_path),local_files_only=True,use_safetensors=True,attn_implementation='eager').eval()
     inputs=processor(text=[prompt],padding=True,return_tensors='pt')
     print((f'Generating {duration:g} seconds. This can take several minutes on a CPU…' if using_english() else f'Création de {duration:g} secondes. Le calcul sur processeur peut prendre plusieurs minutes…'),flush=True)
-    with torch.inference_mode():audio=model.generate(**inputs,do_sample=True,guidance_scale=3,max_new_tokens=round(duration*50)+3)
+    def inference(info):
+        if info['device'] == 'mps':
+            from reacue_metal import adapt_audio_convolutions
+            adapt_audio_convolutions(model.audio_encoder)
+        model.to(info['device'])
+        torch.manual_seed(seed)
+        with torch.inference_mode():
+            return model.generate(**inputs.to(info['device']),do_sample=True,guidance_scale=3,max_new_tokens=round(duration*50)+3)
+    if sys.platform == 'darwin':
+        from compute import run
+        audio, _ = run(torch, 'generate', inference, cleanup=model.cpu)
+    else:
+        audio = inference({'device': 'cpu'})
     rate=model.config.audio_encoder.sampling_rate
     data=audio[0].cpu().numpy().T[:round(duration*rate)]
     target=Path(folder)/'accompagnement-genere.wav';sf.write(target,data,rate,subtype='PCM_24')

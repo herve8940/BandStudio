@@ -37,6 +37,9 @@ import traceback
 from pathlib import Path
 
 import reacue_performance
+import reacue_metal
+
+reacue_metal.configure()
 
 reacue_performance.configure()
 
@@ -230,15 +233,29 @@ def load(name: str = DEFAULT_MODEL, root: Path | None = None, device: str | None
     p = model_file(name, root)
     if p is None:
         raise FileNotFoundError(f"{root / (name + '.pt')}")
-    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    if device is None:
+        device = reacue_metal.device(torch)
+        if device == "cpu" and os.environ.get("REACUE_DEVICE", "auto").lower() != "cpu" and torch.cuda.is_available():
+            device = "cuda"
     # Passing a model name permits Whisper to redownload corrupt/missing cached weights.
     # A local path keeps inference strictly offline; installation/check owns downloads.
-    model = whisper.load_model(str(p), device=device)
+    model = whisper.load_model(str(p), device="cpu" if device == "mps" else device)
     if name in getattr(whisper, "_ALIGNMENT_HEADS", {}):
         try:
             model.set_alignment_heads(whisper._ALIGNMENT_HEADS[name])
         except RuntimeError:                          # dimensions différentes : têtes par défaut
             pass
+    if device == "mps":
+        # Whisper iterates sparse alignment-head indices in Python. Keep that
+        # metadata on CPU while moving the encoder and decoder to Metal.
+        try:
+            model.encoder.to("mps")
+            model.decoder.to("mps")
+        except (RuntimeError, TypeError) as error:
+            if not reacue_metal.is_device_error(error):
+                raise
+            model.cpu()
+            reacue_metal.cpu_fallback(error)
     model.eval()
     return model
 
@@ -310,6 +327,25 @@ def report_decode_attempts(model, temperatures, status, index, count):
         else:del model.decode
 
 
+def on_whisper_device(model, action):
+    """Word timing uses a float64 NumPy DTW on CPU; keep neural inference on Metal."""
+    if str(model.device).split(":", 1)[0] != "mps":
+        return action()
+    import whisper.timing
+    from unittest.mock import patch
+    original_dtw = whisper.timing.dtw
+    try:
+        with patch.object(whisper.timing, "dtw", lambda matrix: original_dtw(matrix.cpu())):
+            return action()
+    except (RuntimeError, TypeError) as error:
+        if not reacue_metal.is_device_error(error):
+            raise
+        reason = str(error)
+    model.cpu()
+    reacue_metal.cpu_fallback(reason)
+    return action()
+
+
 def transcribe_array(model, y, lang: str = "auto", status: Path | None = None, decode: dict | None = None) -> dict:
     """Signal 16 kHz mono (numpy) -> résultat (voir l'en-tête du module)."""
     import torch
@@ -361,7 +397,8 @@ def transcribe(audio: str, out: str, lang: str = "auto", model_name: str = DEFAU
         reacue_performance.configure_torch(torch)
         model = load(model_name)
         y = _load_audio(audio)
-        res = transcribe_array(model, y, lang, st)
+        print(f"Whisper · {model.device}", flush=True)
+        res = on_whisper_device(model, lambda: transcribe_array(model, y, lang, st))
         res.update({"model": model_name, "seconds": round(time.time() - t0, 1)})
         tmp = Path(str(out) + ".tmp")
         tmp.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
@@ -400,7 +437,7 @@ def check(lang: str = "fr", model_name: str = DEFAULT_MODEL, do_download: bool =
     y = (0.2 * np.sin(2 * np.pi * 220 * tt) * (np.sin(2 * np.pi * 0.5 * tt) > 0)
          + 0.01 * rng.standard_normal(len(tt))).astype(np.float32)
     t0 = time.time()
-    res = transcribe_array(model, y, "fr" if lang == "fr" else "en")
+    res = on_whisper_device(model, lambda: transcribe_array(model, y, "fr" if lang == "fr" else "en"))
     dt = time.time() - t0
     assert isinstance(res.get("segments"), list)
     # une passe d'encodeur par fenêtre ; un morceau ≈ 6 à 10 fenêtres

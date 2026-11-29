@@ -70,6 +70,9 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         if let data=try? Data(contentsOf:library.appendingPathComponent("setlists.json")),let lists=try? JSONDecoder().decode([StudioSetlist].self,from:data){setlists=lists}
         let menu=NSMenu();let appItem=NSMenuItem();menu.addItem(appItem);appItem.submenu=NSMenu()
         appItem.submenu!.addItem(withTitle:uiText("À propos de BandStudio", "About BandStudio"),action:#selector(about),keyEquivalent:"")
+        if engineInstaller != nil {
+            appItem.submenu!.addItem(withTitle:uiText("Installer tous les moteurs…", "Install all engines…"),action:#selector(openEngineInstaller),keyEquivalent:"").target=self
+        }
         appItem.submenu!.addItem(.separator())
         appItem.submenu!.addItem(withTitle:uiText("Quitter BandStudio", "Quit BandStudio"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let file=NSMenuItem();menu.addItem(file);file.submenu=NSMenu(title:uiText("Fichier", "File"))
@@ -423,7 +426,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
                 return
             }
             if command == "artwork" {try artworkCommand(args);return}
-            if command == "ready" {frontendReady=true;sendState();sendUpdate();try startQueue();send(queueState);if automaticUpdates{checkUpdates()};return}
+            if command == "ready" {frontendReady=true;sendState();sendUpdate();try startQueue();send(queueState);offerEngineUpdate();if automaticUpdates{checkUpdates()};return}
             if command == "import" {chooseAudio(new:true,prepare:args["prepare"] as? Bool ?? true);return}
             if command == "open" {openProject();return}
             if ["bandpilot","bridge","studioControl","record","newSession","captureSettings"].contains(command) {

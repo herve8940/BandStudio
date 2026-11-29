@@ -65,7 +65,7 @@ def prepare_runtime(source, engine):
     (engine / '.studio-owned').write_text('BandStudio standalone analysis runtime\n')
 
 
-def build(source, prepare=False):
+def build(source, prepare=False, arch=None):
     BUILD.mkdir(parents=True, exist_ok=True)
     engine=BUILD / 'Engine'
     if prepare:
@@ -109,7 +109,7 @@ def build(source, prepare=False):
               NSHumanReadableCopyright='BandStudio · atelier de musique autonome')
     (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
     cache=BUILD / 'swift-module-cache';cache.mkdir(exist_ok=True)
-    subprocess.run(['xcrun','swiftc','-O','-whole-module-optimization','-num-threads','4','-target',platform.machine()+'-apple-macosx12.0','-module-cache-path',str(cache),
+    subprocess.run(['xcrun','swiftc','-O','-whole-module-optimization','-num-threads','4','-target',(arch or platform.machine())+'-apple-macosx12.0','-module-cache-path',str(cache),
                     *[str(ROOT / 'desktop/studio' / f) for f in ['StudioLanguage.swift','StudioDiagnostics.swift','StudioUpdates.swift','StudioSettings.swift','StudioCore.swift','StudioLearning.swift','StudioApp.swift','StudioWorkflows.swift','StudioQueue.swift','StudioAdvanced.swift','StudioPhone.swift','StudioRecording.swift','main.swift']],
                     '-o',str(mac / 'BandStudio'),'-framework','AppKit','-framework','WebKit','-framework','AVFoundation','-framework','Accelerate'],check=True)
     subprocess.run(['codesign','--force','--sign','-',str(app)],check=True)

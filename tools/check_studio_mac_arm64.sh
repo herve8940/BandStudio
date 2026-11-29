@@ -17,7 +17,7 @@ trap - EXIT
 cd "$work"
 unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-export PYTHONNOUSERSITE=1
+export PYTHONNOUSERSITE=1 BANDSTUDIO_TRACE_GPU=1
 export NUMBA_CACHE_DIR="$work/numba-cache"
 python="$engine/.venv/bin/python"
 ffmpeg="$engine/import-tools/ffmpeg"
@@ -41,7 +41,12 @@ import json
 import numpy as np
 import soundfile as sf
 from pathlib import Path
-tracks = json.loads(Path('separate.json').read_text())['tracks']
+import torch
+result = json.loads(Path('separate.json').read_text())
+print('Demucs compute', result['compute'], flush=True)
+if torch.backends.mps.is_available():
+    assert result['compute']['device'] == 'mps', result['compute']
+tracks = result['tracks']
 assert {t['role'] for t in tracks} == {'vocals', 'bass', 'drums', 'other'}
 for track in tracks:
     audio, rate = sf.read(track['path'])
