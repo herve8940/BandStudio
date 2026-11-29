@@ -33,7 +33,7 @@ def install(update=False):
     if update and (app/'Contents/Resources/studio.json').is_file():
         config=json.loads((app/'Contents/Resources/studio.json').read_text())
         library=Path(config.get('library',library))
-        installed=Path(config['runtime'])
+        installed=Path(config['runtime']).expanduser()
         if (installed/'.studio-owned').is_file():engine_source=installed
     for folder in (applications,support,library):folder.mkdir(parents=True,exist_ok=True)
     copy(engine_source,engine_stage)

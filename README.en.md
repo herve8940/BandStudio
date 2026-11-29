@@ -18,7 +18,8 @@
 | --- | --- |
 | **Windows 11 x64** | Extract the entire ZIP to a writable folder, then open **BandStudio.exe**. Python and FFmpeg are included. WebView2 and .NET Framework 4.8 are required. Install optional engines in **Settings → Local analysis**. |
 | **An existing Intel or Apple Silicon Mac installation** | Open **Settings** and check for updates. Quit BandStudio after the download finishes, then reopen it. |
-| **First-time Mac setup** | Building from source requires an existing ReaCue engine and prepared Python environments. A standalone installer for a new Mac is not currently available. [Requirements and commands](docs/BANDSTUDIO.md#macos) |
+| **First installation on Apple Silicon (macOS 15 or later)** | [Download the ARM64 disk image](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-macOS-arm64.dmg), open it, then double-click **Installer BandStudio.pkg**. Python, FFmpeg and the stem separation models are included. |
+| **First installation on Intel Mac** | [Build from source with an existing engine](docs/BANDSTUDIO.md#macos). |
 
 **What’s new on 27 November 2026 · BandStudio 1.1.0**
 
@@ -72,7 +73,8 @@ For soundchecks and stage monitoring, see [BandPilot](https://herve8940.github.i
 | --- | --- |
 | **Windows 11 x64** | Extrais le ZIP entier dans un dossier accessible en écriture, puis lance **BandStudio.exe**. Python et FFmpeg sont inclus. WebView2 et .NET Framework 4.8 sont requis. Les moteurs facultatifs s’installent dans **Réglages → Analyses locales**. |
 | **Mac Intel ou Apple Silicon déjà équipé** | Dans **Réglages**, vérifie les mises à jour. Une fois le téléchargement terminé, quitte BandStudio et rouvre-le. |
-| **Première installation sur Mac** | La compilation depuis les sources nécessite un moteur ReaCue et ses environnements Python déjà préparés. Aucun installateur complet pour Mac neuf n’est distribué actuellement. [Prérequis et commandes](docs/BANDSTUDIO.md#macos) |
+| **Première installation sur Mac Apple Silicon (macOS 15 ou ultérieur)** | [Télécharge le DMG Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-macOS-arm64.dmg), ouvre-le, puis double-clique sur **Installer BandStudio.pkg**. Python, FFmpeg et les modèles de séparation des pistes sont inclus. |
+| **Première installation sur Mac Intel** | [Construire depuis les sources avec un moteur préparé](docs/BANDSTUDIO.md#macos). |
 
 **Nouveautés du 27 novembre 2026 · BandStudio 1.1.0**
 

@@ -63,7 +63,8 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         let resources=Bundle.main.resourceURL!
         webRoot=resources.appendingPathComponent("web").absoluteURL
         let config=(try? JSONSerialization.jsonObject(with:Data(contentsOf:resources.appendingPathComponent("studio.json")))) as? [String:String] ?? [:]
-        runtime=URL(fileURLWithPath:config["runtime"] ?? resources.appendingPathComponent("Engine").path)
+        let enginePath = config["runtime"] ?? resources.appendingPathComponent("Engine").path
+        runtime=URL(fileURLWithPath:(enginePath as NSString).expandingTildeInPath)
         library=URL(fileURLWithPath:config["library"] ?? NSHomeDirectory()+"/Music/BandStudio")
         do{try FileManager.default.createDirectory(at:library,withIntermediateDirectories:true)}catch{notice=error.localizedDescription}
         if let data=try? Data(contentsOf:library.appendingPathComponent("setlists.json")),let lists=try? JSONDecoder().decode([StudioSetlist].self,from:data){setlists=lists}
