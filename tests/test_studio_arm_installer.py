@@ -83,3 +83,15 @@ def test_whisper_keeps_inference_on_indexed_mps_and_moves_only_dtw(monkeypatch):
     model=SimpleNamespace(device='mps:0')
     assert reacue_transcribe.on_whisper_device(model, lambda:timing.dtw(matrix)) == 'cpu cost matrix'
     assert timing.dtw(matrix) is matrix
+
+
+def test_long_demucs_convolutions_preserve_samples_across_tiles():
+    torch = pytest.importorskip('torch')
+    x = torch.randn(2, 4, 79)
+    for layer in [torch.nn.Conv1d(4, 6, 5, stride=3, padding=2, dilation=2, groups=2),
+                  torch.nn.ConvTranspose1d(4, 6, 5, stride=3, padding=2, dilation=2,
+                                           output_padding=1, groups=2)]:
+        tiled = (reacue_metal._tiled_conv1d if isinstance(layer, torch.nn.Conv1d)
+                 else reacue_metal._tiled_transpose1d)
+        with torch.inference_mode():
+            torch.testing.assert_close(tiled(layer, x, block=7), layer(x))

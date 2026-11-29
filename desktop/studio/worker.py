@@ -108,6 +108,9 @@ def separate(audio, output, model, engine, quality='standard'):
         shifts,overlap={'fast':(0,.1),'standard':(1,.25),'careful':(2,.5)}[quality]
         from compute import run, demucs_segment
         def inference(info):
+            if info['device'] == 'mps':
+                from reacue_metal import adapt_audio_convolutions
+                adapt_audio_convolutions(net)
             segment=demucs_segment(info)
             if segment is not None:segment=min(segment,float(getattr(net,'max_allowed_segment',getattr(net,'segment',segment))))
             counter=PassProgress(len(getattr(net,'models',[net])) * max(1,shifts))

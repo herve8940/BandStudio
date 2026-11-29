@@ -76,6 +76,9 @@ def generate(folder,engine,options):
     inputs=processor(text=[prompt],padding=True,return_tensors='pt')
     print((f'Generating {duration:g} seconds. This can take several minutes on a CPU…' if using_english() else f'Création de {duration:g} secondes. Le calcul sur processeur peut prendre plusieurs minutes…'),flush=True)
     def inference(info):
+        if info['device'] == 'mps':
+            from reacue_metal import adapt_audio_convolutions
+            adapt_audio_convolutions(model.audio_encoder)
         model.to(info['device'])
         torch.manual_seed(seed)
         with torch.inference_mode():

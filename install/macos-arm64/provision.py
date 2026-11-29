@@ -80,8 +80,10 @@ assert d.weights_path().is_file()
 d.load_model()
 """),
     ('-structure', """import reacue_structure as s
-assert all((s.ckpts_dir()/name).is_file() for name in s.CKPTS)
-assert all(any((s.STRUCT_DIR/'hf/hub'/name/'snapshots').glob('*/*')) for name in s.HF_REPOS)
+ckpts = s.ckpts_dir()
+hashes = s._md5_table(ckpts)
+assert all(s._md5(ckpts/name) == hashes[name] for name in s.CKPTS)
+assert all(s._hf_repo_ok(s.STRUCT_DIR/'hf/hub'/name) for name in s.HF_REPOS)
 s.load_app()
 """),
     ('-creative', """import onnxruntime
@@ -157,7 +159,7 @@ def setup(engine, previous):
         run(tools / 'ffmpeg', '-version')
         checkpoints = engine / 'torch-cache/hub/checkpoints'
         checkpoints.mkdir(parents=True, exist_ok=True)
-        for name, checksum in models.items():
+        for number, (name, checksum) in enumerate(models.items(), 1):
             path = checkpoints / name
             if path.is_file() and digest(path) == checksum:
                 continue
@@ -166,6 +168,7 @@ def setup(engine, previous):
                 shutil.copy2(old, path)
                 continue
             url = 'https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/' + name
+            print(f'Téléchargement du modèle de séparation {number}/{len(models)}…', flush=True)
             temp = path.with_suffix('.part')
             with urllib.request.urlopen(url, timeout=120) as src, temp.open('wb') as out:
                 shutil.copyfileobj(src, out)
@@ -187,6 +190,15 @@ def setup(engine, previous):
             python = engine / '.venv-structure/bin/python'
             if not python.is_file():
                 run(uv, 'venv', '--python', '3.11', python.parents[1])
+            # Upstream skips every existing checkpoint, even an interrupted one.
+            run(python, '-c', """import reacue_structure as s
+folder = s.ckpts_dir()
+table = s._md5_table(folder)
+for name in s.CKPTS:
+    path = folder/name
+    if path.is_file() and name in table and s._md5(path) != table[name]:
+        path.unlink()
+""")
             # Known-compatible model serialization and the torchvision ABI.
             pip(python, 'torch==2.5.1', 'torchaudio==2.5.1', 'torchvision==0.20.1')
         run('/bin/bash', engine / 'install' / ('install_' + name + '_mac.sh'), 'fr')
@@ -293,7 +305,8 @@ def install(app=APPLICATION):
         for name in ('', '-demucs', '-words', '-chords', '-drums', '-structure', '-creative'):
             python = candidate / ('.venv' + name) / 'bin/python'
             run(python, '-c', "import platform, torch; assert platform.machine() == 'arm64'")
-        run(candidate / '.venv/bin/python', '-c', 'import librosa, soundfile, reportlab, qrcode, demucs, beat_this')
+        run(candidate / '.venv/bin/python', '-c', 'import librosa, soundfile, reportlab, qrcode, demucs')
+        run(candidate / '.venv-demucs/bin/python', '-c', 'import demucs, beat_this, soundfile')
         (candidate / '.complete-arm64-v1').touch()
         running = subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x','BandStudio'],capture_output=True)
         if running.returncode != 1:
