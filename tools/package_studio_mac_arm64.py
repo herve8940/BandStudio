@@ -59,8 +59,8 @@ def add_runtime(engine, scratch):
     # Select the executable from the installed wheel itself.
     (ffmpeg,) = python_dir.glob('lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-*')
     (tools / 'ffmpeg').symlink_to(os.path.relpath(ffmpeg, tools))
-    run('lipo', '-verify_arch', 'arm64', ffmpeg)
-    run('lipo', '-verify_arch', 'arm64', python)
+    run('lipo', ffmpeg, '-verify_arch', 'arm64')
+    run('lipo', python, '-verify_arch', 'arm64')
     shutil.copy2(uv, tools / 'uv')
     uv_dist = importlib.metadata.distribution('uv')
     for name in ('LICENSE-MIT', 'LICENSE-APACHE'):
@@ -110,7 +110,7 @@ def package(scratch, output):
     info.write_bytes(plistlib.dumps(metadata))
     run('codesign', '--force', '--sign', '-', app)
     run('codesign', '--verify', '--deep', '--strict', app)
-    run('lipo', '-verify_arch', 'arm64', app / 'Contents/MacOS/BandStudio')
+    run('lipo', app / 'Contents/MacOS/BandStudio', '-verify_arch', 'arm64')
     for path in engine.rglob('*'):
         if path.is_symlink() and (not path.exists() or not path.resolve().is_relative_to(engine.resolve())):
             raise ValueError('Non-portable symbolic link: ' + str(path))
