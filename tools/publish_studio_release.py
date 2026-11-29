@@ -23,8 +23,13 @@ def main():
         platforms[info['platform']]={'url':f'https://github.com/{repo}/releases/download/{tag}/{asset.name}','sha256':info['sha256']}
         assets.append(str(asset))
     assets+=list(map(str,dist.rglob('BandStudio-1.1.0-Windows-x64.zip*')))
+    installer, = dist.rglob('BandStudio-1.1.0-macOS-arm64.dmg')
+    checksum = installer.with_suffix('.dmg.sha256')
+    with installer.open('rb') as package:
+        assert checksum.read_text().split() == [hashlib.file_digest(package, 'sha256').hexdigest(), installer.name]
+    assets.extend([str(installer), str(checksum)])
     notes=dist/'notes.md'
-    notes.write_text(Path('docs/RELEASE_2026-11-27.md').read_text(encoding='utf-8')+'\n\nRévision : '+sha+'\n',encoding='utf-8')
+    notes.write_text(Path('docs/RELEASE_2026-11-27.md').read_text(encoding='utf-8')+'\n\nPremière installation sur Mac Apple Silicon (macOS 15+) : ouvrir le DMG ARM64 puis Installer BandStudio.pkg. Python, FFmpeg et les modèles Demucs sont inclus.\n\nRévision : '+sha+'\n',encoding='utf-8')
     exists=subprocess.run(['gh','release','view',tag],capture_output=True).returncode==0
     if not exists:gh('release','create',tag,*assets,'--target',sha,'--title','BandStudio 1.1 · '+sha[:7],'--notes-file',str(notes),'--latest=true')
     # A retried job may find a release whose first upload was interrupted.

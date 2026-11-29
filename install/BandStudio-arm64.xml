@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>BandStudio · Apple Silicon</title>
+    <options customize="never" hostArchitectures="arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+    <volume-check><allowed-os-versions><os-version min="15.0"/></allowed-os-versions></volume-check>
+    <choices-outline><line choice="studio"/></choices-outline>
+    <choice id="studio" title="BandStudio" visible="false"><pkg-ref id="fr.bandstudio.mac.arm64"/></choice>
+    <pkg-ref id="fr.bandstudio.mac.arm64" version="1.1.0" auth="none">BandStudioComponent.pkg</pkg-ref>
+</installer-gui-script>

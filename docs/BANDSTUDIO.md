@@ -67,6 +67,17 @@ L’erreur `numpy.core.multiarray failed to import` peut venir de NumPy 2 avec s
 
 ## macOS
 
+**Première installation sur Apple Silicon (macOS 15 ou ultérieur).** [Télécharge le DMG Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-macOS-arm64.dmg). Ouvre l’image, double-clique sur **Installer BandStudio.pkg** et termine l’installation pour ton compte. Ouvre ensuite **BandStudio** dans le dossier **Applications** de ton dossier personnel. Dans **Mes morceaux**, importe un fichier audio local. Tes projets sont enregistrés dans `~/Music/BandStudio`.
+
+Le DMG inclut le moteur Python ARM64, FFmpeg et les modèles Demucs standard, affiné et six pistes. L’import, la lecture, l’analyse du tempo et la séparation des instruments fonctionnent hors connexion. Le paquet est distribué sans notarisation Apple. Si macOS te demande de confirmer son origine, vérifie que le téléchargement vient de cette page GitHub. Après la première tentative d’ouverture, l’option **Ouvrir quand même** se trouve dans **Réglages Système → Confidentialité et sécurité**.
+
+Les moteurs facultatifs de transcription des paroles, de structure, d’accords locaux et de batterie se téléchargent séparément. Pour installer un moteur, utilise le Terminal et choisis le script correspondant (`words`, `structure`, `chords` ou `drums`). Exemple pour la structure :
+
+```sh
+cd "$HOME/Library/Application Support/BandStudio/Engine-arm64"
+PATH="$PWD/import-tools:$PATH" bash install/install_structure_mac.sh fr
+```
+
 **Installation existante, Mac Intel ou Apple Silicon.** Dans BandStudio, ouvre **Réglages**, vérifie les mises à jour puis quitte et rouvre l’application après le téléchargement. Les archives de mise à jour réutilisent le moteur et les modèles de l’installation.
 
 ### Construire l’application depuis les sources
