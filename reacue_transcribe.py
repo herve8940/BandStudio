@@ -329,7 +329,7 @@ def report_decode_attempts(model, temperatures, status, index, count):
 
 def on_whisper_device(model, action):
     """Word timing uses a float64 NumPy DTW on CPU; keep neural inference on Metal."""
-    if str(model.device) != "mps":
+    if str(model.device).split(":", 1)[0] != "mps":
         return action()
     import whisper.timing
     from unittest.mock import patch

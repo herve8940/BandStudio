@@ -69,3 +69,17 @@ def test_existing_engines_skip_downloads_without_receipts(tmp_path, monkeypatch)
     monkeypatch.setattr(module,'run',lambda *a,**k:pytest.fail("unexpected installation"))
     module.setup(tmp_path,None)
     assert checks == list(range(7))
+
+def test_whisper_keeps_inference_on_indexed_mps_and_moves_only_dtw(monkeypatch):
+    import types
+    import reacue_transcribe
+    whisper=types.ModuleType('whisper')
+    timing=types.ModuleType('whisper.timing')
+    timing.dtw=lambda matrix: matrix
+    whisper.timing=timing
+    monkeypatch.setitem(sys.modules,'whisper',whisper)
+    monkeypatch.setitem(sys.modules,'whisper.timing',timing)
+    matrix=SimpleNamespace(cpu=lambda:'cpu cost matrix')
+    model=SimpleNamespace(device='mps:0')
+    assert reacue_transcribe.on_whisper_device(model, lambda:timing.dtw(matrix)) == 'cpu cost matrix'
+    assert timing.dtw(matrix) is matrix

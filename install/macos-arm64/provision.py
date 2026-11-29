@@ -53,11 +53,17 @@ PROBES = [
     ('', """import demucs, librosa, numpy, reportlab, qrcode, scipy, soundfile, torch, torchaudio
 assert Path('import-tools/ffmpeg').is_file()
 assert numpy.__version__ == '1.26.4' and torch.__version__.split('+')[0] == '2.5.1'
-assert all(Path('torch-cache/hub/checkpoints', n).is_file() for n in models)
+assert all(checksum(Path('torch-cache/hub/checkpoints', n)) == h for n,h in models.items())
 """),
     ('-words', """import whisper, reacue_transcribe as transcription, reacue_words as words
 from torchaudio.functional import forced_align
-assert transcription.model_file('small') and all(words.model_files(lang, download=False)['weights'] for lang in ('fr','en','es'))
+path = transcription.model_file('small')
+assert path
+if path.name == 'small.pt':
+    assert checksum(path) == whisper._MODELS['small'].split('/')[-2]
+else:
+    transcription.load('small',device='cpu')
+assert all(words.model_files(lang, download=False)['weights'] for lang in ('fr','en','es'))
 """),
     ('-demucs', """from beat_this.inference import Audio2Frames
 import soxr
@@ -82,7 +88,7 @@ s.load_app()
 from transformers import MusicgenForConditionalGeneration
 from setup_studio_creative import KARAOKE_SHA
 assert checksum('creative/UVR_MDXNET_KARA_2.onnx') == KARAOKE_SHA
-assert Path('creative/musicgen-small/model.safetensors').is_file()
+assert Path('creative/musicgen-small/model.safetensors').stat().st_size == 2364427288
 """),
 ]
 
@@ -165,6 +171,15 @@ def setup(engine, previous):
             temp.replace(path)
 
     def component(name):
+        if name in ('chords', 'drums'):
+            folder = engine / ('chords/model' if name == 'chords' else 'drums/ADTOF-pytorch')
+            expected = list(folder.glob('cache_data/joint_chord_net_ismir_naive_v1.0_reweight(0.0,10.0)_s*.best.sdict')) if name == 'chords' else [folder / 'src/adtof_pytorch/data/adtof_frame_rnn_pytorch_weights.pth']
+            if len(expected) != (5 if name == 'chords' else 1) or not all(p.is_file() for p in expected):
+                (folder / '.reacue_rev').unlink(missing_ok=True)
+        if name == 'words':
+            cached = engine / 'words/whisper/small.pt'
+            if cached.is_file() and digest(cached) != '9ecf779972d90ba49c06d968637d720dd632c55bbf19d441fb42bf17a411e794':
+                cached.unlink()
         if name == 'structure':
             python = engine / '.venv-structure/bin/python'
             if not python.is_file():
@@ -222,12 +237,12 @@ def activate(app, candidate):
         run('/usr/bin/codesign', '--verify', '--deep', '--strict', staged)
         if app.exists():
             # RENAME_SWAP keeps the existing app valid up to the instant of commit.
+            backups = SUPPORT / 'PreviousVersions'
+            backups.mkdir(exist_ok=True)
+            clone(app, backups / ('BandStudio-' + Path(tmp).name + '.app'))
             libc = ctypes.CDLL(None, use_errno=True)
             if libc.renamex_np(os.fsencode(staged), os.fsencode(app), 2) != 0:
                 raise OSError(ctypes.get_errno(), 'Impossible de remplacer BandStudio')
-            backups = SUPPORT / 'PreviousVersions'
-            backups.mkdir(exist_ok=True)
-            staged.rename(backups / ('BandStudio-' + Path(tmp).name + '.app'))
         else:
             staged.rename(app)
 

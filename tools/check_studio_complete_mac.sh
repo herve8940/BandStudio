@@ -32,7 +32,9 @@ config,library = map(Path,sys.argv[1:])
 library.mkdir()
 (library/'setlists.json').write_text('[]')
 legacy = library.parent/'existing-runtime'
-legacy.mkdir()
+# Move the working runtime aside to exercise discovery and APFS reuse of an
+# existing engine, without leaving the new install's completion state in place.
+Path(json.loads(config.read_text())['runtime']).rename(legacy)
 config.write_text(json.dumps(dict(json.loads(config.read_text()),runtime=str(legacy),library=str(library))))
 PY
 UV_OFFLINE=true /usr/bin/sandbox-exec -p '(version 1) (allow default) (deny network-outbound (remote ip "*:*"))' "${bootstrap[@]}"
