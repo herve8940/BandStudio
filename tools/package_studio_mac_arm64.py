@@ -55,10 +55,9 @@ def add_runtime(engine, scratch):
         (engine / name).symlink_to(python_dir.name)
     tools = engine / 'import-tools'
     tools.mkdir()
-    ffmpeg = Path(subprocess.check_output([python, '-c',
-        'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'], text=True).strip())
-    if not ffmpeg.is_relative_to(python_dir):
-        raise ValueError('FFmpeg must come from the bundled wheel')
+    # A build runner can have Homebrew FFmpeg and a /var → /private/var alias.
+    # Select the executable from the installed wheel itself.
+    (ffmpeg,) = python_dir.glob('lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-*')
     (tools / 'ffmpeg').symlink_to(os.path.relpath(ffmpeg, tools))
     run('lipo', '-verify_arch', 'arm64', ffmpeg)
     run('lipo', '-verify_arch', 'arm64', python)
