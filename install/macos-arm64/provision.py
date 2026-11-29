@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -39,7 +40,10 @@ def clone(source, target):
     # Copy once into a separate directory. A failed copy is never used on retry.
     with tempfile.TemporaryDirectory(dir=target.parent) as work:
         staged = Path(work) / 'copy'
-        run('/bin/cp', '-cR', source, staged)
+        if source.stat().st_dev == target.parent.stat().st_dev:
+            run('/bin/cp', '-cR', source, staged)
+        else:
+            run('/usr/bin/ditto', source, staged)
         staged.rename(target)
 
 
@@ -228,7 +232,7 @@ def activate(app, candidate):
             staged.rename(app)
 
 
-def install():
+def install(app=APPLICATION):
     if platform.system() != 'Darwin' or platform.machine() != 'arm64' or os.geteuid() == 0:
         raise RuntimeError('Lance cet installeur depuis ton compte sur un Mac Apple Silicon.')
     SUPPORT.mkdir(parents=True, exist_ok=True)
@@ -236,7 +240,13 @@ def install():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         source = RESOURCES / 'Engine'
         candidate = SUPPORT / ('Engine-complet-' + (RESOURCES / 'payload-id').read_text().strip())
-        old = config(APPLICATION).get('runtime')
+        if app.exists():
+            identifier = plistlib.loads((app/'Contents/Info.plist').read_bytes()).get('CFBundleIdentifier')
+            if identifier != 'fr.bandstudio.mac':
+                raise ValueError('Ce dossier contient une autre application.')
+        elif app != APPLICATION:
+            raise ValueError('Installation BandStudio introuvable.')
+        old = config(app).get('runtime')
         if not candidate.exists():
             clone(source, candidate)
         previous = Path(old).expanduser() if old else None
@@ -265,12 +275,12 @@ def install():
         running = subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x','BandStudio'],capture_output=True)
         if running.returncode != 1:
             raise RuntimeError('Quitte BandStudio, puis clique sur Reprendre.')
-        if previous != candidate:
-            activate(APPLICATION, candidate)
-        else:
-            run('/usr/bin/codesign','--verify','--strict','--deep',APPLICATION)
+        intact = previous == candidate and subprocess.run(
+            ['/usr/bin/codesign','--verify','--strict','--deep',app],capture_output=True).returncode == 0
+        if not intact:
+            activate(app, candidate)
         print('BANDSTUDIO_DONE', flush=True)
 
 
 if __name__ == '__main__':
-    install()
+    install(Path(sys.argv[1]) if len(sys.argv) == 2 else APPLICATION)

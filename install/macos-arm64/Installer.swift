@@ -1,7 +1,30 @@
 import AppKit
 
 final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    let app = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/BandStudio.app")
+    let app:URL = {
+        let paths = CommandLine.arguments
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/BandStudio.app")
+        var locations = [home, URL(fileURLWithPath:"/Applications/BandStudio.app")]
+        if let i = paths.firstIndex(of:"--upgrade-app"), paths.indices.contains(i + 1) {
+            locations.insert(URL(fileURLWithPath:paths[i+1]), at:0)
+        }
+        return locations.first { Bundle(url:$0)?.bundleIdentifier == "fr.bandstudio.mac" } ?? home
+    }()
+    func installedPython() -> URL? {
+        let config = app.appendingPathComponent("Contents/Resources/studio.json")
+        guard let data = try? Data(contentsOf:config),
+              let settings = (try? JSONSerialization.jsonObject(with:data)) as? [String:String],
+              let root = settings["runtime"] else { return nil }
+        let python = URL(fileURLWithPath:(root as NSString).expandingTildeInPath).appendingPathComponent(".venv/bin/python")
+        let check = Process()
+        check.executableURL = python
+        check.arguments = ["-I","-c","import platform,sys; sys.exit(not(platform.machine() == 'arm64' and sys.version_info >= (3,11)))"]
+        check.standardOutput = FileHandle.nullDevice
+        check.standardError = FileHandle.nullDevice
+        guard (try? check.run()) != nil else { return nil }
+        check.waitUntilExit()
+        return check.terminationStatus == 0 ? python : nil
+    }
     let resources = Bundle.main.resourceURL!
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 570, height: 265), styleMask: [.titled,.closable,.miniaturizable], backing: .buffered, defer: false)
     let title = NSTextField(labelWithString: "")
@@ -60,8 +83,14 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try FileManager.default.createDirectory(at:log.deletingLastPathComponent(),withIntermediateDirectories:true)
             try Data().write(to: log, options: .atomic)
             let writer = try FileHandle(forWritingTo: log)
-            proc.executableURL = resources.appendingPathComponent("bin/uv")
-            proc.arguments = ["run","--no-project","--isolated","--managed-python","--python","3.12.15","--","python","-I","-u",resources.appendingPathComponent("provision.py").path]
+            let arguments = ["-I","-u",resources.appendingPathComponent("provision.py").path,app.path]
+            if let python = installedPython() {
+                proc.executableURL = python
+                proc.arguments = arguments
+            } else {
+                proc.executableURL = resources.appendingPathComponent("bin/uv")
+                proc.arguments = ["run","--no-project","--isolated","--managed-python","--python","3.12.15","--","python"] + arguments
+            }
             var env = ProcessInfo.processInfo.environment
             env["UV_PYTHON_INSTALL_DIR"] = NSHomeDirectory()+"/Library/Application Support/BandStudio/Python-arm64"
             env["UV_NO_CONFIG"] = "1"

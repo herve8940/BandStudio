@@ -38,7 +38,9 @@ extension StudioApp {
             extract.waitUntilExit()
             guard extract.terminationStatus == 0 else {throw StudioError(uiText("Assistant d’installation illisible.", "Could not unpack the installer."))}
             let installer=folder.appendingPathComponent("Installer BandStudio.app")
-            NSWorkspace.shared.openApplication(at:installer,configuration:NSWorkspace.OpenConfiguration()) { _,error in
+            let launch=NSWorkspace.OpenConfiguration()
+            launch.arguments=["--upgrade-app",Bundle.main.bundleURL.path]
+            NSWorkspace.shared.openApplication(at:installer,configuration:launch) { _,error in
                 DispatchQueue.main.async {
                     if let error=error {self.notice=error.localizedDescription;self.sendState()}
                     else {NSApp.terminate(nil)}
