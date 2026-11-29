@@ -79,5 +79,8 @@ for job, count in [('drumsep', 4), ('vocalsplit', 2), ('generate', 1)]:
     for track in result['tracks']:
         audio, rate = sf.read(track['path'])
         assert rate > 0 and len(audio) >= rate and np.isfinite(audio).all(), (job, track)
-assert json.loads(Path('smartgrid/result.json').read_text())['duration'] >= 3.9
+grid = json.loads(Path('smartgrid/result.json').read_text())
+assert isinstance(grid['beats'], list) and isinstance(grid['downbeats'], list)
+assert all(0 <= beat < 4 for beat in grid['beats'])
+assert np.isfinite(grid['bpm']) and grid['gridStatus'] and isinstance(grid['gridReviewRequired'], bool)
 PYTEST
