@@ -1,6 +1,18 @@
 import AppKit
 
+private func text(_ fr:String, _ en:String) -> String {
+    let saved = UserDefaults.standard.persistentDomain(forName:"fr.bandstudio.mac")?["BandStudioUILanguage"] as? String
+    return (saved ?? Locale.preferredLanguages.first ?? "en").hasPrefix("fr") ? fr : en
+}
+
 final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    #if arch(arm64)
+    let architecture = "arm64"
+    let platformName = "Apple Silicon"
+    #else
+    let architecture = "x86_64"
+    let platformName = "Intel"
+    #endif
     let app:URL = {
         let paths = CommandLine.arguments
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/BandStudio.app")
@@ -18,7 +30,7 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let python = URL(fileURLWithPath:(root as NSString).expandingTildeInPath).appendingPathComponent(".venv/bin/python")
         let check = Process()
         check.executableURL = python
-        check.arguments = ["-I","-c","import platform,sys; sys.exit(not(platform.machine() == 'arm64' and sys.version_info >= (3,11)))"]
+        check.arguments = ["-I","-c","import platform,sys; sys.exit(not(platform.machine() == '\(architecture)' and sys.version_info >= (3,11)))"]
         check.standardOutput = FileHandle.nullDevice
         check.standardError = FileHandle.nullDevice
         guard (try? check.run()) != nil else { return nil }
@@ -32,19 +44,23 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let detail = NSTextField(labelWithString: "")
     let progress = NSProgressIndicator()
     let button = NSButton()
-    let journal = NSButton(title: "Journal", target: nil, action: nil)
+    let journal = NSButton(title: text("Journal", "Log"), target: nil, action: nil)
     var process: Process?
     var completed = false
-    let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/BandStudio/installation-arm64.log")
+    lazy var log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/BandStudio/installation-\(architecture).log")
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let existing = FileManager.default.fileExists(atPath: app.path)
-        window.title = "BandStudio · Apple Silicon"
+        window.title = "BandStudio · \(platformName)"
         window.delegate = self
-        title.stringValue = existing ? "Mettre BandStudio à jour" : "Installer BandStudio"
+        title.stringValue = existing ? text("Mettre BandStudio à jour", "Update BandStudio") : text("Installer BandStudio", "Install BandStudio")
         title.font = .boldSystemFont(ofSize: 22)
         title.frame = NSRect(x: 24,y: 209,width: 520,height: 34)
-        message.stringValue = "Tous les moteurs seront installés pour ton compte. Les modèles sont téléchargés une fois. Tes morceaux et tes réglages sont conservés.\n\nMuQ, ADTOF et MusicGen sont réservés à un usage non commercial. Les conditions de MusicFM et du portage ADTOF sont détaillées dans les licences."
+        message.stringValue = text("Installation complète estimée à 10–20 Go de téléchargement et 20–30 Go sur disque. Les moteurs déjà prêts sont vérifiés.\n\nMuQ, ADTOF et MusicGen sont réservés à un usage non commercial. Consulte les conditions de MusicFM et du portage ADTOF dans les licences.", "A full installation is estimated at 10–20 GB to download and 20–30 GB on disk. Existing engines are verified.\n\nMuQ, ADTOF and MusicGen are for noncommercial use. See the license terms for MusicFM and the ADTOF port.")
+        if let disk = try? FileManager.default.attributesOfFileSystem(forPath:NSHomeDirectory()),
+           let free = disk[.systemFreeSize] as? NSNumber {
+            detail.stringValue = text("Espace libre", "Available space") + " · " + ByteCountFormatter.string(fromByteCount:free.int64Value,countStyle:.file)
+        }
         message.frame = NSRect(x: 24,y: 90,width: 520,height: 112)
         progress.frame = NSRect(x: 24,y: 78,width: 520,height: 14)
         progress.style = .bar
@@ -52,12 +68,12 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         detail.frame = NSRect(x: 24,y: 55,width: 520,height: 20)
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingMiddle
-        let terms = NSButton(title: "Licences", target: self, action: #selector(licenses))
+        let terms = NSButton(title: text("Licences", "Licenses"), target: self, action: #selector(licenses))
         terms.frame = NSRect(x: 22,y: 13,width: 90,height: 32)
         journal.frame = NSRect(x: 115,y: 13,width: 85,height: 32)
         journal.target = self
         journal.action = #selector(showLog)
-        button.title = existing ? "Accepter et mettre à jour" : "Accepter et installer"
+        button.title = existing ? text("Accepter et mettre à jour", "Accept and update") : text("Accepter et installer", "Accept and install")
         button.frame = NSRect(x: 298,y: 13,width: 250,height: 32)
         button.target = self
         button.action = #selector(start)
@@ -74,8 +90,11 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func start() {
         if completed { NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) { _,error in if error == nil { DispatchQueue.main.async { NSApp.terminate(nil) } } }; return }
         guard process == nil else { return }
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: "fr.bandstudio.mac").isEmpty {
-            message.stringValue = "Quitte BandStudio, puis clique à nouveau sur le bouton pour continuer."
+        let target = app.resolvingSymlinksInPath().standardizedFileURL.path
+        if NSRunningApplication.runningApplications(withBundleIdentifier:"fr.bandstudio.mac").contains(where: {
+            $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path == target
+        }) {
+            message.stringValue = text("Quitte BandStudio, puis clique à nouveau sur le bouton pour continuer.", "Quit BandStudio, then click the button again to continue.")
             return
         }
         let proc = Process(), pipe = Pipe()
@@ -92,10 +111,11 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 proc.arguments = ["run","--no-project","--isolated","--managed-python","--python","3.12.15","--","python"] + arguments
             }
             var env = ProcessInfo.processInfo.environment
-            env["UV_PYTHON_INSTALL_DIR"] = NSHomeDirectory()+"/Library/Application Support/BandStudio/Python-arm64"
+            env["UV_PYTHON_INSTALL_DIR"] = NSHomeDirectory()+"/Library/Application Support/BandStudio/Python-\(architecture)"
             env["UV_NO_CONFIG"] = "1"
             env["UV_NATIVE_TLS"] = "true"
             env["UV_PYTHON_DOWNLOADS"] = "automatic"
+            env["BANDSTUDIO_UI_LANGUAGE"] = text("fr","en")
             proc.environment = env
             proc.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
             proc.standardInput = FileHandle.nullDevice
@@ -105,8 +125,8 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
             process = proc
             button.isEnabled = false
             journal.isHidden = false
-            message.stringValue = "Préparation de Python pour Apple Silicon…"
-            detail.stringValue = "Les téléchargements peuvent prendre plusieurs minutes."
+            message.stringValue = text("Préparation de Python pour Mac \(platformName)…", "Preparing Python for \(platformName) Mac…")
+            detail.stringValue = text("Les téléchargements peuvent prendre plusieurs minutes.", "Downloads may take several minutes.")
             progress.isHidden = false
             progress.isIndeterminate = true
             progress.startAnimation(nil)
@@ -129,7 +149,7 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                     self.progress.isIndeterminate = false
                                     self.progress.maxValue = 8
                                     self.progress.doubleValue = max(0,number-1)
-                                    self.message.stringValue = "Étape " + fields[1] + " · " + fields[2]
+                                    self.message.stringValue = text("Étape ", "Step ") + fields[1] + " · " + fields[2]
                                 }
                             }
                         } else if !line.isEmpty && line.count < 300 {
@@ -146,9 +166,9 @@ final class Installer: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.progress.stopAnimation(nil)
                     self.progress.isHidden = !self.completed
                     self.progress.doubleValue = 8
-                    self.message.stringValue = self.completed ? "BandStudio et ses moteurs sont prêts." : "Installation interrompue. Consulte le journal, puis reprends l’installation."
+                    self.message.stringValue = self.completed ? text("BandStudio et ses moteurs sont prêts.", "BandStudio and its engines are ready.") : text("Installation interrompue. Consulte le journal, puis reprends l’installation.", "Installation stopped. Check the log, then resume.")
                     if self.completed { self.detail.stringValue = "" }
-                    self.button.title = self.completed ? "Ouvrir BandStudio" : "Reprendre"
+                    self.button.title = self.completed ? text("Ouvrir BandStudio", "Open BandStudio") : text("Reprendre", "Resume")
                 }
             }
         } catch { message.stringValue = error.localizedDescription }

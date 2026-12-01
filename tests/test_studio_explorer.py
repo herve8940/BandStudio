@@ -11,6 +11,53 @@ from musical_timing import BeatClock
 from passage_edit import align, variant
 
 
+@pytest.mark.parametrize('language', ['fr', 'en'])
+def test_mark_passage_by_ear_without_interrupting_playback(manual_page, language):
+    page, song = manual_page
+    page.add_init_script(f'window.bandStudioLanguage = "{language}"')
+    page.reload()
+    song.update(sections=[], cues=[])
+    page.evaluate('p => studioReceive({type:"state", project:p, loaded:true, duration:32})', song)
+    page.locator('#openExplorer').click()
+    start, end = page.locator('#exA'), page.locator('#exB')
+    mark_start = page.get_by_role('button', name='Poser A ici I' if language == 'fr' else 'Set A here I')
+    mark_end = page.get_by_role('button', name='Poser B ici O' if language == 'fr' else 'Set B here O')
+    loop = page.locator('#exLoop')
+
+    def playhead(position):
+        page.evaluate('position => studioReceive({type:"transport", position, playing:true, rate:1, mode:"original"})', position)
+
+    playhead(3.125)
+    mark_end.click()
+    assert not end.input_value() and loop.is_disabled()
+    mark_start.click()
+    assert start.input_value() == '3.125' and loop.is_disabled()
+    playhead(7.625)
+    page.keyboard.press('o')
+    assert end.input_value() == '7.625' and loop.is_enabled()
+    playhead(2)
+    mark_end.click()
+    assert end.input_value() == '7.625' and loop.is_enabled()
+    assert '50 ms' in page.locator('#exStatus').inner_text()
+    assert not page.evaluate('sent.some(m => ["seek","play","stop","loop","audition","auditionOnce"].includes(m.command))')
+    loop.click()
+    assert page.evaluate('sent.at(-1)') == dict(command='audition', projectID=song['id'], args=dict(start=3.125, end=7.625))
+
+    playhead(12)
+    page.locator('#exQuery').press('i')
+    assert page.locator('#exQuery').input_value() == 'i' and start.input_value() == '3.125'
+    mark_start.focus()
+    page.keyboard.press('i')
+    assert start.input_value() == '12.000' and not end.input_value() and loop.is_disabled()
+    playhead(32)
+    mark_end.click()
+    assert end.input_value() == '32.000' and loop.is_enabled()
+    page.locator('#explorer summary').click()
+    playhead(16)
+    page.keyboard.press('i')
+    assert start.input_value() == '12.000'
+
+
 def test_pan_without_seeking_and_explicit_return(manual_page):
     page,_=manual_page
     page.locator('#zoomIn').click()

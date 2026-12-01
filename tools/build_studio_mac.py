@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 
+from studio_version import VERSION, build_info
 from studio_export_resources import export_resources
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,8 +89,7 @@ def build(source, prepare=False, arch=None):
         (engine/'windows').mkdir(exist_ok=True)
         for name in ('__init__.py','project.py'):
             shutil.copy2(ROOT/'desktop/studio/windows'/name,engine/'windows'/name)
-        revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
-        (engine/'build.json').write_text(json.dumps({'version':'1.1.0','commit':revision,'runtime':1}))
+        (engine/'build.json').write_text(json.dumps(build_info()))
     app=BUILD / 'BandStudio.app'
     contents=app / 'Contents'
     mac=contents / 'MacOS';mac.mkdir(parents=True,exist_ok=True)
@@ -103,7 +103,7 @@ def build(source, prepare=False, arch=None):
     shutil.copy2(ROOT/'THIRD_PARTY_NOTICES.md',resources/'THIRD_PARTY_NOTICES.md')
     (resources / 'studio.json').write_text(json.dumps({'runtime':str(engine),'library':str(BUILD / 'Projects')}))
     info=dict(CFBundleName='BandStudio',CFBundleDisplayName='BandStudio',CFBundleIdentifier='fr.bandstudio.mac',
-              CFBundleExecutable='BandStudio',CFBundlePackageType='APPL',CFBundleIconFile='BandStudio.icns',CFBundleShortVersionString='1.1.0',
+              CFBundleExecutable='BandStudio',CFBundlePackageType='APPL',CFBundleIconFile='BandStudio.icns',CFBundleShortVersionString=VERSION,
               CFBundleVersion='8',NSHighResolutionCapable=True,LSMinimumSystemVersion='12.0',
               CFBundleDocumentTypes=[dict(CFBundleTypeName='Projet BandStudio',CFBundleTypeExtensions=['bandstudio'],CFBundleTypeRole='Editor',LSTypeIsPackage=True)],
               NSHumanReadableCopyright='BandStudio · atelier de musique autonome')

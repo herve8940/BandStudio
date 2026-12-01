@@ -4,6 +4,20 @@
 
 Updated 24 November 2026. This tutorial covers the standalone BandStudio app on macOS and Windows. Choose **English** in **Settings → Interface language**, then quit and reopen BandStudio. [From import to REAPER](https://herve8940.github.io/BandStudio/tutorial.html) · [From lyrics to a printable PDF](https://herve8940.github.io/BandStudio/song-sheet.html).
 
+## Install BandStudio and its engines
+
+| Your computer | Download | First step |
+| --- | --- | --- |
+| **Windows 11 x64** | [BandStudio-Setup.exe](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) | Open the EXE. |
+| **Mac Apple Silicon** | [BandStudio-Complet-macOS-arm64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg) | Open the DMG, then double-click **Installer BandStudio**. |
+| **Mac Intel** | [BandStudio-Complet-macOS-x64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg) | Open the Intel DMG, then double-click **Installer BandStudio**. |
+
+On a Mac, open **Apple menu → About This Mac**. A chip labelled Apple M1, M2 or another M-series chip uses the Apple Silicon installer. An Intel processor uses the Intel installer. Both complete disk images require macOS 15 or later.
+
+**First installation.** Connect to the internet, read the model licenses, then choose **Accept and install**. The assistant prepares each engine and checks it. When it finishes, choose **Open BandStudio**.
+
+**Already using BandStudio?** Open **Settings → Check now**. After the update downloads, quit and reopen the app. Choose **Settings → Install all engines**. The assistant checks your existing engines and keeps your songs. If a download stops, open **Log**, then **Resume**. The version and revision appear at the bottom right.
+
 ## 1. Import and prepare
 
 Open **My songs** and import an audio file from your computer. Leave **Prepare automatically after import** selected to start preparation when you import a file. For several files, open **Prepare a batch**, add the files, then choose **Start queue** to start the queue.
@@ -29,6 +43,8 @@ New analyses repair isolated weak or doubled opening detections when a stable rh
 In **Song editor**, choose **Tracks** for mixing or **Sections** for each section’s start, end, length and review status. **Edit** opens a section and **↻** loops it. Use the coloured overview to move to another passage.
 
 Search filters the current view. In Pistes, filter instruments, original audio or guides; **Compact** reduces track height and **Hide inspector** gives the timeline more room. These controls do not change the mix.
+
+To practise a chorus by ear, open **Song editor → Explore** and start playback. Press **I** as the chorus begins and **O** as it ends. Playback continues while you set the points. Click **Loop A–B** to repeat the chorus. You can also click **Set A here** and **Set B here**.
 
 To refine a marker:
 
@@ -86,6 +102,6 @@ When ready, open **3 · Export to REAPER**. Save pending notes and apply your se
 
 Use **Check now** in **Settings**. With automatic updates enabled, the verified package is applied after exit. Windows packages and macOS updates are published only after the GitHub checks pass.
 
-On **Windows x64**, extract the entire ZIP before opening `BandStudio.exe`; WebView2 is required. On **macOS Intel or Apple Silicon**, update archives are for prepared installations; new users should follow the [installation guide](BANDSTUDIO.md#macos). After updating, retry chord searches in older projects with missing sources. Manual edits and protected grids are preserved.
+After updating, rerun chord searches in older projects with missing sources. BandStudio preserves manual edits and protected grids.
 
 Still hearing a timing issue? In **Help & Discord**, describe the passage, tempo and expected behavior. Review the report before posting it in the bug channel. [Join the community](https://discord.gg/5UnQPdMUpR).

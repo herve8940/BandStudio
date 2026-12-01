@@ -19,7 +19,7 @@
 <link rel="preload" href="assets/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="site.js" defer></script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "BandStudio", "url": "https://herve8940.github.io/BandStudio/", "operatingSystem": "Windows, macOS", "applicationCategory": "MultimediaApplication", "description": "Isole ton instrument, explore le morceau pendant la lecture et répète un passage en boucle A–B. Exporte les pistes vers REAPER ou imprime ta grille d’accords.", "softwareVersion": "1.1.0", "license": "https://github.com/herve8940/BandStudio/blob/main/LICENSE", "downloadUrl": "https://herve8940.github.io/BandStudio/#telecharger", "isAccessibleForFree": true}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "BandStudio", "url": "https://herve8940.github.io/BandStudio/", "operatingSystem": "Windows, macOS", "applicationCategory": "MultimediaApplication", "description": "Isole ton instrument, explore le morceau pendant la lecture et répète un passage en boucle A–B. Exporte les pistes vers REAPER ou imprime ta grille d’accords.", "softwareVersion": "1.1.1", "license": "https://github.com/herve8940/BandStudio/blob/main/LICENSE", "downloadUrl": "https://herve8940.github.io/BandStudio/#telecharger", "isAccessibleForFree": true}</script>
 </head>
 <body><a class="skip" href="#contenu">Aller au contenu</a>
 <header class="top"><div class="wrap mast">
@@ -37,7 +37,7 @@
       <div class="actions"><a class="button main" href="#telecharger">Obtenir BandStudio</a><a class="under" href="#atelier">Voir l’éditeur</a></div>
     </div></div>
   </section>
-  <div class="edition" id="nouveautes"><div class="wrap edition-inner"><span>BandStudio <b>1.1.0</b></span><span>27 novembre · Zoom et boucles A–B</span><a href="https://github.com/herve8940/BandStudio/blob/main/docs/RELEASE_2026-11-27.md">Notes de version</a></div></div>
+  <div class="edition" id="nouveautes"><div class="wrap edition-inner"><span>BandStudio <b>1.1.1</b></span><span>Un installateur pour tous les moteurs</span><a href="https://github.com/herve8940/BandStudio/blob/main/docs/RELEASE_2026-12-01.md">Notes de version</a></div></div>
   <section id="atelier" class="wrap section workspace">
     <div class="section-intro"><div><p class="kicker">L’atelier</p><h2>À l’intérieur de l’éditeur.</h2></div><p>Ouvre un morceau de ta bibliothèque. Passe des pistes à la structure et à la fiche au fil de ta répétition.</p></div>
     <div class="viewer"><nav class="view-switch" aria-label="Vues de l’éditeur"><a href="#view-0" data-view="0">Pistes</a><a href="#view-1" data-view="1">Sections</a><a href="#view-2" data-view="2">Fiche morceau</a></nav>
@@ -64,11 +64,14 @@
   </div></section>
   <section id="telecharger" class="wrap section downloads">
     <div class="section-intro"><div><p class="kicker">Installation</p><h2>BandStudio sur ton ordinateur.</h2></div><p>Pour changer de langue, ouvre <strong>Réglages → Langue de l’interface</strong>, choisis Français ou English, puis quitte et rouvre BandStudio. Les moteurs d’analyse se préparent sur la machine qui traitera tes morceaux.</p></div>
-    <div class="platforms"><article><h3>Windows</h3><p class="spec">Windows 11 · x64 · ZIP</p>
-      <p>Extrais le ZIP entier dans un dossier où tu peux écrire. Ouvre <strong>BandStudio.exe</strong>, puis choisis tes moteurs dans Réglages → Analyses locales.</p>
-      <p class="fine">WebView2 et .NET Framework 4.8 requis. Python et FFmpeg inclus.</p>
-      <a class="button dark" href="https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-Windows-x64.zip">Télécharger le ZIP Windows</a></article>
-    <article><h3>macOS</h3><p class="spec">Apple Silicon · macOS 15+</p><p>Ouvre le DMG et double-clique sur <strong>Installer BandStudio</strong>. La fenêtre affiche l’installation ou la mise à jour de tous les moteurs.</p><a class="button outline" href="https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg">Télécharger le DMG Mac ARM</a><p class="fine"><a href="https://github.com/herve8940/BandStudio/blob/main/docs/BANDSTUDIO.md#macos">Mac Intel et installations existantes</a></p></article></div>
+    <div class="platforms"><article><h3>Windows</h3><p class="spec">Windows 11 · x64</p>
+      <p>Ouvre <strong>BandStudio-Setup.exe</strong>, puis choisis <strong>Accepter et installer</strong> pour préparer tous les moteurs.</p>
+      <a class="button dark" href="https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe">Télécharger pour Windows</a></article>
+    <article><h3>macOS</h3><p class="spec">Apple Silicon et Intel · macOS 15+</p>
+      <p>Ouvre le DMG adapté à ton Mac et double-clique sur <strong>Installer BandStudio</strong>.</p>
+      <a class="button outline" href="https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg">Mac Apple Silicon</a>
+      <a class="button outline" href="https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg">Mac Intel</a></article></div>
+    <p class="fine"><a href="tutoriel.html#installation">Choisir le bon Mac ou compléter une installation existante</a></p>
   </section>
   <section id="communaute" class="more"><div class="wrap section support-grid"><div><p class="kicker">Assistance</p><h2>Une question ?</h2><p>Retrouve les musiciens sur Discord ou décris un problème sur GitHub.</p><div class="actions"><a class="button main" href="https://discord.gg/5UnQPdMUpR">Discord</a><a class="under" href="https://github.com/herve8940/BandStudio/issues/new/choose">Signaler un problème</a></div></div>
     <div class="faq"><details><summary>Comment essayer un refrain en plus sur Mac ?</summary><p>Dans <strong>Explorer</strong>, marque le début et la fin du refrain avec A et B. Choisis <strong>Répéter A–B</strong>, écoute la jonction, puis crée une variante. Tu retrouveras les deux versions dans ta bibliothèque.</p></details>

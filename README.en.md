@@ -8,20 +8,27 @@
 
 **BandStudio is available in English and French on Mac and Windows.**
 
-[Official website](https://herve8940.github.io/BandStudio/en.html) · [Download for Windows](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-Windows-x64.zip) · [macOS setup guide in French](docs/BANDSTUDIO.md#macos)
+[Official website](https://herve8940.github.io/BandStudio/en.html) · [Download for Windows](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) · [macOS setup guide in French](docs/BANDSTUDIO.md#macos)
 
 ![The BandStudio editor showing a demo project, instrument tracks and passages to review](site/assets/editor-review.jpg)
 
 ### Install BandStudio
 
-| Your computer | Getting started |
-| --- | --- |
-| **Windows 11 x64** | Extract the entire ZIP to a writable folder, then open **BandStudio.exe**. Python and FFmpeg are included. WebView2 and .NET Framework 4.8 are required. Install optional engines in **Settings → Local analysis**. |
-| **An existing Intel or Apple Silicon Mac installation** | Open **Settings** and check for updates. Quit BandStudio after the download finishes, then reopen it. |
-| **First installation on Apple Silicon (macOS 15 or later)** | [Download the ARM64 disk image](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg), open it, then double-click **Installer BandStudio**. The installer downloads all engines and shows their progress. |
-| **First installation on Intel Mac** | [Build from source with an existing engine](docs/BANDSTUDIO.md#macos). |
+| Your computer | Download | First step |
+| --- | --- | --- |
+| **Windows 11 x64** | [BandStudio-Setup.exe](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) | Open the EXE. |
+| **Mac Apple Silicon** | [BandStudio-Complet-macOS-arm64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg) | Open the DMG, then double-click **Installer BandStudio**. |
+| **Mac Intel** | [BandStudio-Complet-macOS-x64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg) | Open the Intel DMG, then double-click **Installer BandStudio**. |
 
-**What’s new on 27 November 2026 · BandStudio 1.1.0**
+On a Mac, open **Apple menu → About This Mac**. A chip labelled Apple M1, M2 or another M-series chip uses the Apple Silicon installer. An Intel processor uses the Intel installer. Both complete disk images require macOS 15 or later.
+
+**First installation.** Connect to the internet, read the model licenses, then choose **Accept and install**. The assistant prepares each engine and checks it. When it finishes, choose **Open BandStudio**.
+
+**Already using BandStudio?** Open **Settings → Check now**. After the update downloads, quit and reopen the app. Choose **Settings → Install all engines**. The assistant checks your existing engines and keeps your songs. If a download stops, open **Log**, then **Resume**. The version and revision appear at the bottom right.
+
+**BandStudio 1.1.1** brings engine installation into one assistant. [Release notes](docs/RELEASE_2026-12-01.md#english)
+
+**Previously added on 27 November · Zoom and A–B loops**
 
 Zoom in on a chorus, then drag the frame in the overview to inspect the next verse while the music keeps playing. **Return to playhead** takes you back to what you’re hearing at the same zoom level.
 
@@ -40,6 +47,7 @@ Choose **English** in **Settings → Interface language**, then quit and reopen 
 ### In rehearsal
 
 - **Listen**. Adjust volume, pan, speed and pitch. Isolate your part or play with the other tracks. Available instruments depend on the installed model.
+- **Loop by ear**. Open **Explore**, start playback, press **I** at the start of the passage and **O** at the end, then click **Loop A–B**.
 - **Follow the song**. Adjust tempo, section boundaries, metronome and count-in. Compare chord charts, choose a capo and align lyrics to the vocal.
 - **Export**. Save a mix, individual tracks, LRC/SRT lyrics, drum MIDI, a PDF song sheet or a REAPER project. Individually exported audio tracks keep their original speed and pitch.
 
@@ -63,20 +71,27 @@ For soundchecks and stage monitoring, see [BandPilot](https://herve8940.github.i
 
 **BandStudio est disponible en français et en anglais sur Mac et Windows.**
 
-[Site officiel](https://herve8940.github.io/BandStudio/) · [Télécharger pour Windows](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-Windows-x64.zip) · [Guide macOS](docs/BANDSTUDIO.md#macos)
+[Site officiel](https://herve8940.github.io/BandStudio/) · [Télécharger pour Windows](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) · [Guide macOS](docs/BANDSTUDIO.md#macos)
 
 ![L’éditeur de BandStudio avec un projet de démonstration, les pistes et les passages à réécouter](site/assets/editor-review.jpg)
 
 ### Installer BandStudio
 
-| Ton ordinateur | Pour démarrer |
-| --- | --- |
-| **Windows 11 x64** | Extrais le ZIP entier dans un dossier accessible en écriture, puis lance **BandStudio.exe**. Python et FFmpeg sont inclus. WebView2 et .NET Framework 4.8 sont requis. Les moteurs facultatifs s’installent dans **Réglages → Analyses locales**. |
-| **Mac Intel ou Apple Silicon déjà équipé** | Dans **Réglages**, vérifie les mises à jour. Une fois le téléchargement terminé, quitte BandStudio et rouvre-le. |
-| **Première installation sur Mac Apple Silicon (macOS 15 ou ultérieur)** | [Télécharge le DMG Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg), ouvre-le, puis double-clique sur **Installer BandStudio**. L’assistant installe tous les moteurs et affiche l’avancement. |
-| **Première installation sur Mac Intel** | [Construire depuis les sources avec un moteur préparé](docs/BANDSTUDIO.md#macos). |
+| Ton ordinateur | Téléchargement | Premier geste |
+| --- | --- | --- |
+| **Windows 11 x64** | [BandStudio-Setup.exe](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) | Ouvre le fichier EXE. |
+| **Mac Apple Silicon** | [BandStudio-Complet-macOS-arm64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg) | Ouvre le DMG, puis double-clique sur **Installer BandStudio**. |
+| **Mac Intel** | [BandStudio-Complet-macOS-x64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg) | Ouvre le DMG Intel, puis double-clique sur **Installer BandStudio**. |
 
-**Nouveautés du 27 novembre 2026 · BandStudio 1.1.0**
+Sur Mac, ouvre **menu Apple  → À propos de ce Mac**. Si la ligne **Puce** indique Apple M1, M2 ou une autre puce de la série M, prends **Mac Apple Silicon**. Si la ligne **Processeur** indique Intel, prends **Mac Intel**. Les deux DMG complets demandent macOS 15 ou ultérieur.
+
+**Première installation.** Connecte-toi à Internet, lis les licences des modèles, puis clique sur **Accepter et installer**. L’assistant prépare chaque moteur et le vérifie. À la fin, choisis **Ouvrir BandStudio**.
+
+**Tu as déjà BandStudio ?** Ouvre **Réglages → Vérifier maintenant**. Après le téléchargement de la mise à jour, quitte et rouvre l’application. Choisis **Réglages → Installer tous les moteurs**. L’assistant vérifie les moteurs présents et conserve tes morceaux. En cas de coupure, ouvre **Journal**, puis **Reprendre**. La version et la révision figurent en bas à droite.
+
+**BandStudio 1.1.1** réunit l’installation des moteurs dans un seul assistant. [Notes de version](docs/RELEASE_2026-12-01.md)
+
+**Déjà disponible depuis le 27 novembre · Zoom et boucles A–B**
 
 Zoome sur un refrain, puis fais glisser le cadre de la vue d’ensemble pour examiner le couplet suivant pendant que la musique continue. **Revenir à la lecture** te ramène à ce que tu entends, au même niveau de zoom.
 

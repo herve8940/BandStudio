@@ -86,7 +86,9 @@ def test_homepage_comparison_and_download_links(public_browser,filename):
         page.wait_for_function('document.querySelector(".release-preview img").naturalWidth>0')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert page.locator('header nav').is_visible()
-        assert page.locator('a[href$="BandStudio-1.1.0-Windows-x64.zip"]').count()==1
+        assert page.locator('a[href$="BandStudio-Setup.exe"]').count()==1
+        for arch in ('arm64','x64'):
+            assert page.locator(f'a[href$="BandStudio-Complet-macOS-{arch}.dmg"]').count()==1
         assert page.locator('#nouveautes a[href*="RELEASE_"]').count()==1
         for index in (1,2,0):
             page.locator(f'.view-switch [data-view="{index}"]').click()

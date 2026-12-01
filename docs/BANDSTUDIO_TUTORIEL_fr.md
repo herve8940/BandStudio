@@ -6,6 +6,20 @@ Mis à jour le 23 novembre 2026. Ce tutoriel concerne l’application autonome B
 
 Deux parcours illustrés suivent les commandes de l’application. [De l’import à REAPER](https://herve8940.github.io/BandStudio/tutoriel.html) · [Des paroles à la fiche PDF](https://herve8940.github.io/BandStudio/fiche-morceau.html).
 
+## Installer BandStudio et ses moteurs
+
+| Ton ordinateur | Téléchargement | Premier geste |
+| --- | --- | --- |
+| **Windows 11 x64** | [BandStudio-Setup.exe](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) | Ouvre le fichier EXE. |
+| **Mac Apple Silicon** | [BandStudio-Complet-macOS-arm64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg) | Ouvre le DMG, puis double-clique sur **Installer BandStudio**. |
+| **Mac Intel** | [BandStudio-Complet-macOS-x64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg) | Ouvre le DMG Intel, puis double-clique sur **Installer BandStudio**. |
+
+Sur Mac, ouvre **menu Apple  → À propos de ce Mac**. Si la ligne **Puce** indique Apple M1, M2 ou une autre puce de la série M, prends **Mac Apple Silicon**. Si la ligne **Processeur** indique Intel, prends **Mac Intel**. Les deux DMG complets demandent macOS 15 ou ultérieur.
+
+**Première installation.** Connecte-toi à Internet, lis les licences des modèles, puis clique sur **Accepter et installer**. L’assistant prépare chaque moteur et le vérifie. À la fin, choisis **Ouvrir BandStudio**.
+
+**Tu as déjà BandStudio ?** Ouvre **Réglages → Vérifier maintenant**. Après le téléchargement de la mise à jour, quitte et rouvre l’application. Choisis **Réglages → Installer tous les moteurs**. L’assistant vérifie les moteurs présents et conserve tes morceaux. En cas de coupure, ouvre **Journal**, puis **Reprendre**. La version et la révision figurent en bas à droite.
+
 ## 1. Importer et préparer
 
 Pour choisir la langue de l’application, ouvre **Réglages → Langue de l’interface**, choisis **Français** ou **English**, puis quitte et rouvre BandStudio.
@@ -33,6 +47,8 @@ Les nouvelles analyses corrigent les détections isolées faibles ou doublées d
 Dans **Éditeur du morceau**, choisis **Pistes** pour le mix ou **Sections** pour les limites, la longueur et la vérification de chaque passage. **Modifier** ouvre la section et **↻** la met en boucle. La vue d’ensemble colorée permet de rejoindre un autre passage.
 
 La recherche filtre la vue courante. Dans Pistes, filtre **Instruments**, **Original** ou **Guides** ; **Compact** réduit la hauteur des pistes et **Masquer l’inspecteur** libère la largeur. **Réduire le menu** replie la colonne de gauche ; **Afficher le menu** la rétablit. Ces commandes ne changent pas le mix.
+
+Pour répéter un refrain à l’oreille, ouvre **Éditeur du morceau → Explorer** et lance la lecture. Appuie sur **I** quand le refrain commence et sur **O** quand il se termine. La lecture continue pendant que tu poses les points. Clique sur **Boucler A–B** pour le répéter. Les boutons **Poser A ici** et **Poser B ici** font la même chose à la souris.
 
 Pour affiner un repère :
 
@@ -90,6 +106,6 @@ Ouvre **3 · Exporter vers REAPER** lorsque le morceau est prêt. Enregistre les
 
 Dans **Réglages**, utilise **Vérifier maintenant**. Avec les mises à jour automatiques activées, le paquet vérifié s’applique après fermeture. La distribution Windows et les mises à jour macOS ne sont publiées qu’après réussite des vérifications GitHub.
 
-Sous **Windows x64**, extrais tout le ZIP avant d’ouvrir `BandStudio.exe` ; WebView2 est requis. Sous **macOS Intel ou Apple Silicon**, les archives de mise à jour sont destinées aux installations déjà préparées ; pour un Mac neuf, suis le [guide d’installation](BANDSTUDIO.md#macos). Après la mise à jour, relance la recherche des accords des anciens projets si les sources étaient manquantes. Les corrections manuelles et le calage protégé sont conservés.
+Après la mise à jour, relance la recherche des accords des anciens projets si les sources étaient manquantes. Les corrections manuelles et le calage protégé sont conservés.
 
 Un décalage persiste ? Dans **Aide & Discord**, décris le passage, le tempo et le comportement attendu ; relis le rapport avant de le publier dans le salon des bugs. [Rejoindre la communauté](https://discord.gg/5UnQPdMUpR).

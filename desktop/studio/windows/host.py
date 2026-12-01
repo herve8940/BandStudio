@@ -32,14 +32,20 @@ class Api:
     def __init__(self,engine,library=None):
         self._engine=Path(engine).resolve();self._library=Path(library or Path.home()/'Music/BandStudioDev');self._library.mkdir(parents=True,exist_ok=True)
         self._project=model.fresh();self._root=None;self._audio=Audio(self._engine);self._window=None;self._busy=False;self._job_name='';self._job=None;self._job_log=None;self._notice='';self._revision=0;self._history=[];self._future=[];self._last_export='';self._stop=threading.Event();self._lock=threading.RLock();self._record=None;self._components={};self._phone=None;self._bridge=None;self._transport_generation=0;self._checking_update=False
+        self._build=diagnostics.summary()
         self._cancelled=threading.Event();self._artwork_busy=False
         self._batch=None;self._batch_pulse=0.;self._batch_state=dict(type='batchQueue',items=[],enabled=False)
         try:self._setlists=json.loads((self._library/'setlists.json').read_text(encoding='utf-8'))
         except (OSError,ValueError):self._setlists=[]
     def _send(self,value):
-        if self._window and not self._stop.is_set():
-            try:self._window.evaluate_js('window.studioReceive && window.studioReceive('+json.dumps(value,ensure_ascii=True,allow_nan=False)+')')
-            except Exception:pass
+        if not self._window or self._stop.is_set():
+            return
+        payload=json.dumps(value,ensure_ascii=True,allow_nan=False)
+        if os.name=='nt':
+            from windows.window_messages import post
+            post(self._window.native,payload,self._stop.is_set)
+        else:
+            self._window.evaluate_js('window.studioReceive && window.studioReceive('+payload+')')
     def _list(self):
         return catalog.entries(self._library)
     def _plan(self):
@@ -73,7 +79,7 @@ class Api:
             saved=self._project.get('timingGrid') or {}
             if saved.get('version')!=1 or saved.get('basis')!=timing_basis(self._project):
                 display={**self._project,'timingGrid':BeatClock(self._project).payload()}
-        self._send(dict(type='state',project=display,duration=model.duration(self._project),loaded=self._root is not None,library=self._list(),trashAvailable=bool(catalog.trashed(self._library)),analysisPlan=self._plan(),setlists=self._setlists,busy=self._busy,job=self._job_name,jobTask=getattr(self,'_job_kind',''),jobID=str(self._job_log or ''),jobPlan=getattr(self,'_job_plan',[]),jobPlanIndex=getattr(self,'_job_plan_index',0),notice=self._notice,undo=bool(self._history),redo=bool(self._future),revision=self._revision,lastExport=self._last_export,guidesReady=self._ready_guides(),platform='windows',components={k:python_for(self._engine,v).is_file() for k,v in ENVIRONMENTS.items()},chordProviders=public_catalog()))
+        self._send(dict(type='state',project=display,duration=model.duration(self._project),loaded=self._root is not None,library=self._list(),trashAvailable=bool(catalog.trashed(self._library)),analysisPlan=self._plan(),setlists=self._setlists,busy=self._busy,job=self._job_name,jobTask=getattr(self,'_job_kind',''),jobID=str(self._job_log or ''),jobPlan=getattr(self,'_job_plan',[]),jobPlanIndex=getattr(self,'_job_plan_index',0),notice=self._notice,undo=bool(self._history),redo=bool(self._future),revision=self._revision,lastExport=self._last_export,guidesReady=self._ready_guides(),platform='windows',build=self._build,engineInstaller=True,installingComponent=bool(self._components),components={k:python_for(self._engine,v).is_file() for k,v in ENVIRONMENTS.items()},chordProviders=public_catalog()))
         self._transport()
     def _transport(self):
         a=self._audio
@@ -108,7 +114,12 @@ class Api:
             for name,proc in list(self._components.items()):
                 if proc.poll() is not None:
                     diagnostics.event('component.finish', component=name, exit=proc.returncode)
-                    del self._components[name];self._notice=ui_text('Installation terminée.', 'Installation complete.') if proc.returncode==0 else ui_text('L’installation a été interrompue ou a échoué. Consulte la fenêtre d’installation.', 'Installation stopped or failed. Check the installer window.');self._state()
+                    del self._components[name]
+                    if name=='all' and proc.returncode==2:
+                        self._notice=ui_text('Assistant fermé.', 'Installer closed.')
+                        self._state()
+                        continue
+                    self._notice=ui_text('Installation terminée.', 'Installation complete.') if proc.returncode==0 else ui_text('L’installation a été interrompue ou a échoué. Consulte la fenêtre d’installation.', 'Installation stopped or failed. Check the installer window.');self._state()
     def _check_updates(self):
         if self._checking_update:return
         self._checking_update=True
@@ -360,8 +371,11 @@ class Api:
     def _reveal(self,path):
         if os.name=='nt':subprocess.Popen(['explorer.exe','/select,',str(Path(path))],creationflags=creation_flags())
     def _install(self,component):
-        if component not in ('stems','structure','words','chords','drums','rhythm','drumsep','creative'):raise ValueError(ui_text('Composant inconnu.', 'Unknown component.'))
+        if component not in ('all','stems','structure','words','chords','drums','rhythm','drumsep','creative'):raise ValueError(ui_text('Composant inconnu.', 'Unknown component.'))
         if self._components:raise ValueError(ui_text('Une installation est déjà ouverte. Termine-la et ferme sa fenêtre avant d’en lancer une autre.', 'An installer is already open. Finish it and close the window before starting another one.'))
+        if component=='all':
+            self._components['all']=subprocess.Popen([str(self._engine/'python/pythonw.exe'),str(self._engine/'windows/engine_installer.py'),'--settings'],cwd=self._engine)
+            return
         env=os.environ.copy();env.update(PYTHONUTF8='1',REAPER_RESOURCE_PATH=str(self._engine/'worker-state'),UV_PYTHON_INSTALL_DIR=str(self._engine/'managed-python'),UV_CACHE_DIR=str(self._engine/'.uv_cache'),REACUE_WORDS_ENGINE='off',TORCH_HOME=str(self._engine/'torch-cache'))
         env['PATH']=str(self._engine/'tools')+os.pathsep+str(self._engine/'import-tools')+os.pathsep+env.get('PATH','')
         script=['-File',str(self._engine/'windows/install_extra.ps1'),'-Component',component] if component in ('rhythm','drumsep','creative') else ['-File',str(self._engine/'install'/('install_'+component+'_windows.ps1')),'-Lang',ui_text('fr','en')]
@@ -381,7 +395,8 @@ class Api:
                     self._project=before
                     try:self._reload();self._save()
                     except Exception:pass
-                ok=False;diagnostics.event("command.error",kind=type(error).__name__,error=error);self._notice=str(error);traceback.print_exc()
+                ok=False;diagnostics.event("command.error",kind=type(error).__name__,error=error);self._notice=str(error)
+                if not isinstance(error, ValueError):traceback.print_exc()
             self._state()
         return {'ok':ok}
     def _batch_command(self,args):
@@ -478,6 +493,7 @@ class Api:
             return
         if self._busy and cmd not in ('stop','play','studioControl'):raise ValueError(ui_text('Un traitement est en cours. Patiente ou annule-le.', 'A task is running. Wait or cancel it.'))
         if self._record and cmd not in ('record','stop','studioControl'):raise ValueError(ui_text('Arrête la prise avant cette action.', 'Stop recording before this action.'))
+        if cmd=='installAllEngines':self._install('all');return
         if cmd=='installComponent':self._install(args.get('component'));return
         if cmd=='audioSettings':os.startfile('ms-settings:sound');return
         if cmd=='voiceSettings':os.startfile('ms-settings:speech');return
@@ -820,6 +836,10 @@ class Api:
     def _start_record(self):recording.start(self)
     def _stop_record(self):recording.stop(self)
     def _closing(self):
+        if any(proc.poll() is None for proc in self._components.values()):
+            self._notice=ui_text('Ferme d’abord la fenêtre d’installation.', 'Close the installer window first.')
+            self._state()
+            return False
         if self._record or self._busy:
             if not self._window.create_confirmation_dialog('BandStudio',ui_text('Un traitement ou un enregistrement est en cours. L’arrêter et quitter ?', 'Processing or recording is in progress. Stop and quit?')):return False
         # Stop UI updates first: WebView2 is disposed while the shutdown below runs, and

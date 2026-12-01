@@ -24,8 +24,15 @@ def main():
         smoke(ENGINE,args.smoke);return
     import diagnostics
     diagnostics.install_hooks();diagnostics.event("startup",**diagnostics.summary())
-    from windows.startup import unblock_bundled_libraries, load_clr
+    from windows.startup import archive_preview, unblock_bundled_libraries, load_clr
     if os.name == 'nt':
+        if archive_preview(ENGINE):
+            from ctypes import windll
+            message=ui_text('BandStudio est ouvert depuis une archive temporaire. Ferme-la, puis ouvre BandStudio-Setup.exe ou extrais le ZIP entier dans un dossier permanent avant de lancer BandStudio.exe.',
+                            'BandStudio is running from a temporary archive. Close it and open BandStudio-Setup.exe, or extract the entire ZIP to a permanent folder before opening BandStudio.exe.')
+            diagnostics.event('startup.archive_preview')
+            windll.user32.MessageBoxW(None,message,'BandStudio',0x40)
+            return
         preparation = unblock_bundled_libraries(ENGINE)
         diagnostics.event('startup.libraries', **preparation)
         print(ui_text('Préparation des bibliothèques Windows : ', 'Preparing Windows libraries: ')+json.dumps(preparation), flush=True)
@@ -71,7 +78,13 @@ def main():
 
 
 if __name__=='__main__':
-    try:main()
+    try:
+        if os.name == 'nt':
+            from windows.installer_lock import application_session
+            with application_session(ENGINE, exclusive=False):
+                main()
+        else:
+            main()
     except Exception as error:
         import diagnostics
         diagnostics.event('startup.failed', kind=type(error).__name__, error=error)

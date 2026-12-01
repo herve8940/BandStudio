@@ -8,6 +8,7 @@ from ui_language import ui_text
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import tempfile
 import re
 
 MANIFEST = 'runtime-libraries.json'
@@ -18,6 +19,15 @@ REINSTALL = (ui_text('Télécharge à nouveau BandStudio depuis ses Releases Git
 class StartupError(RuntimeError):
     pass
 
+
+def archive_preview(engine, temp=None):
+    """Identify archive viewers' extraction directories, preserving ordinary portable folders."""
+    try:
+        relative = Path(engine).resolve().relative_to(Path(temp or tempfile.gettempdir()).resolve())
+    except ValueError:
+        return False
+    return any(re.fullmatch(r'(?:rar\$[^/]+\.rartemp|rar\$ex[a-z0-9._-]*|7z[eo][a-z0-9._-]+|[0-9a-f-]{36}_[^/]+\.zip\.[0-9a-z]+)',
+                            part, re.IGNORECASE) for part in relative.parts)
 
 def bundled_libraries(engine):
     """Read the build-time inventory, rejecting paths outside this Python runtime."""

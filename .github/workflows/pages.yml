@@ -1,8 +1,9 @@
 name: BandStudio website
 on:
-  push:
+  workflow_run:
+    workflows: [BandStudio release]
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,11 +14,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     outputs:
       artifact: ${{ steps.name.outputs.artifact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/configure-pages@v6
       - id: name
         run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"

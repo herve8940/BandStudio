@@ -5,15 +5,18 @@ extension StudioApp {
     var automaticUpdates:Bool { !isDevelopmentSession && (UserDefaults.standard.object(forKey:"automaticUpdates") as? Bool ?? true) }
     func sendUpdate(_ message:String="") {send(["type":"update","automatic":automaticUpdates,"message":message])}
     var engineInstaller:URL? {
-        #if arch(arm64)
         return Bundle.main.url(forResource:"engine-installer", withExtension:"zip")
+    }
+    var completeMarker:String {
+        #if arch(arm64)
+        return ".complete-arm64-v1"
         #else
-        return nil
+        return ".complete-x86_64-v1"
         #endif
     }
     func offerEngineUpdate() {
         guard engineInstaller != nil, !isDevelopmentSession,
-              !FileManager.default.fileExists(atPath:runtime.appendingPathComponent(".complete-arm64-v1").path),
+              !FileManager.default.fileExists(atPath:runtime.appendingPathComponent(completeMarker).path),
               !UserDefaults.standard.bool(forKey:"completeARMInstallerOffered") else {return}
         UserDefaults.standard.set(true, forKey:"completeARMInstallerOffered")
         let alert=NSAlert()

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import zipfile
 
+from studio_version import VERSION, build_info
 from studio_export_resources import export_resources
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -46,7 +47,7 @@ def build(output,platform_name,app=None):
             if platform_name.startswith('windows') and script.is_file():
                 text=script.read_text(encoding='utf-8-sig').replace('ReaCue','BandStudio')
                 archive.writestr('engine/install/'+script.name,b'\xef\xbb\xbf'+text.replace('\r\n','\n').replace('\n','\r\n').encode('utf-8'))
-        archive.writestr('engine/build.json',json.dumps({'version':'1.1.0','commit':commit,'runtime':1}))
+        archive.writestr('engine/build.json',json.dumps(build_info()))
         if app:
             for source in app.rglob('*'):
                 if source.is_file():

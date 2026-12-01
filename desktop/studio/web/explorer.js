@@ -17,7 +17,10 @@
  <div class="explore-row"><label>Aller à <input id="exQuery" type="search" placeholder="1:42, M37 ou refrain"></label><button id="exGo">Chercher</button></div><div class="explore-row explore-results" id="exResults" aria-live="polite"></div>
  <div class="explore-row"><label>Déplacer la vue <select id="exStep"><option value="beat">1 temps</option><option value="bar" selected>1 mesure</option><option value="page">1 écran</option></select></label><button id="exPrev" aria-label="Vue vers la gauche">←</button><button id="exNext" aria-label="Vue vers la droite">→</button>
  <label>Cadrage <select id="exSize"><option value="1">1 mesure</option><option value="4" selected>4 mesures</option><option value="8">8 mesures</option></select></label><button id="exFitBars">Cadrer</button></div>
- <fieldset><legend>Passage A–B</legend><div class="explore-row"><label>A (s) <input type="number" id="exA" step="0.001" min="0"></label><label>B (s) <input type="number" id="exB" step="0.001" min="0"></label><button id="exSection">Prendre la section</button><button id="exFit">Cadrer A–B</button></div>
+ <fieldset><legend>Passage A–B</legend><div class="explore-row">
+ <span class="explore-point"><label>A (s) <input type="number" id="exA" step="0.001" min="0"></label><button id="exMarkA" aria-keyshortcuts="I">Poser A ici <kbd>I</kbd></button></span>
+ <span class="explore-point"><label>B (s) <input type="number" id="exB" step="0.001" min="0"></label><button id="exMarkB" aria-keyshortcuts="O">Poser B ici <kbd>O</kbd></button></span>
+ <button id="exSection">Prendre la section</button><button id="exFit">Cadrer A–B</button></div>
  <div class="explore-row"><label>Élan <select id="exLead"><option value="0">Aucun</option><option value="1">1 mesure</option><option value="2">2 mesures</option></select></label><button id="exListen">Écouter une fois</button><button id="exReplay">Rejouer</button><button id="exLoop">Boucler A–B</button></div></fieldset>
  <div class="explore-row"><label>Signet <select id="exBookmark"><option>1</option><option>2</option></select></label><button id="exMark">Mémoriser la vue</button><button id="exRecall">Rappeler le signet</button></div>
  <fieldset id="exAdapt" hidden><legend>Adapter le passage</legend><div class="explore-row"><label>Mesures entre A et B <input type="number" id="exBars" min="1" max="256" value="1"></label><label>Temps par mesure <input type="number" id="exMeter" min="1" max="12" value="4"></label><button id="exGrid">Recaler la grille A–B</button></div>
@@ -171,11 +174,44 @@
  }
  $('exGo').onclick=search;$('exQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};
  $('exSection').onclick=()=>{const s=state.project.sections.find(s=>s.id===selected)||state.project.sections.find(s=>s.start<=transport.position&&transport.position<s.end);if(s)setRange(s.start,s.end);};
- for(const id of ['exA','exB'])$(id).onchange=()=>{
-  if(!setRange($('exA').valueAsNumber,$('exB').valueAsNumber)){
-   passage=null;status.textContent=uiText('Place A avant B, à au moins 50 ms, dans le morceau.');draw();
+ const startField=$('exA'),endField=$('exB');
+ const invalidRange=uiText('Place A avant B, à au moins 50 ms, dans le morceau.');
+ function readRangeFields(){
+  if(setRange(startField.valueAsNumber,endField.valueAsNumber))return;
+  passage=null;
+  if(startField.validity.valid&&startField.value!==''&&endField.value===''&&!endField.validity.badInput&&startField.valueAsNumber+.05<=state.duration)
+   status.textContent=uiText('Pose B à la fin du passage.');
+  else status.textContent=invalidRange;
+  draw();
+ }
+ startField.onchange=endField.onchange=readRangeFields;
+ function markAtPlayhead(field){
+  if(!enabled()||!Number.isFinite(transport.position))return;
+  const lastMillisecond=Math.floor(state.duration*1000)/1000;
+  const position=clamp(Number(transport.position.toFixed(3)),0,lastMillisecond);
+  if(field===endField){
+   if(startField.value===''&&!startField.validity.badInput){
+    status.textContent=uiText('Pose d’abord A au début du passage.');return;
+   }
+   if(!setRange(startField.valueAsNumber,position))status.textContent=invalidRange;
+   return;
   }
- };
+  if(position+.05>state.duration){status.textContent=invalidRange;return;}
+  if(endField.valueAsNumber<position+.05)endField.value='';
+  startField.value=position.toFixed(3);
+  readRangeFields();
+ }
+ $('exMarkA').onclick=()=>markAtPlayhead(startField);
+ $('exMarkB').onclick=()=>markAtPlayhead(endField);
+ document.addEventListener('keydown',e=>{
+  if(!panel.open||$('view-studio').hidden||!enabled()||e.defaultPrevented||e.repeat||e.isComposing||
+     e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.target.closest('input,textarea,select,[contenteditable=true]')||
+     document.querySelector('dialog[open]'))return;
+  const key=e.key.toLowerCase();
+  if(key!=='i'&&key!=='o')return;
+  e.preventDefault();
+  markAtPlayhead(key==='i'?startField:endField);
+ });
  $('exFit').onclick=()=>change(passage.start,passage.end-passage.start);
  function listenOnce(clip){
   if(state.exploreAdaptation){studioAudition.stop();send('auditionOnce',clip);}

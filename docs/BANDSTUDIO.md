@@ -16,6 +16,8 @@ Sans changement de vitesse ni de hauteur, l’export conserve les WAV à l’ide
 
 ## Préparer un morceau déjà importé
 
+Pour travailler un passage à l’oreille, ouvre **Éditeur du morceau → Explorer** et lance la lecture. Appuie sur **I** au début du passage et sur **O** à la fin, ou clique sur **Poser A ici** et **Poser B ici**. La musique continue pendant que tu poses les points. Choisis ensuite **Boucler A–B** pour répéter ce passage.
+
 Dans **Éditeur du morceau**, choisis **1 · Préparer**. Le traitement utilise les moteurs installés et reprend les étapes manquantes. À la fin, **2 · Écouter et corriger** ouvre les passages à vérifier. Pour comparer les limites de deux sections, ouvre **Sections** et sélectionne une modification dans les frises **Avant / Préparée**.
 
 Dans le même onglet, **Vérifier et compléter** propose une autre lecture du morceau. Compare les frises **Actuelle / Proposée**, écoute les changements, puis choisis ceux à appliquer. Tu peux aussi conserver ta préparation actuelle.
@@ -47,7 +49,13 @@ Les morceaux entièrement préparés apparaissent dans **Mes morceaux**, prêts 
 
 ## Windows
 
-Télécharger la version principale depuis les Releases, extraire le ZIP complet dans un dossier accessible en écriture et lancer `BandStudio.exe`. Installer les composants manquants depuis Réglages. Le paquet embarque Python et FFmpeg ; WebView2 et .NET Framework 4.8 sont nécessaires. Les essais CI utilisent Windows et un dossier avec accents/espaces, avec les bibliothèques marquées comme téléchargées par Windows. Le pilote de la carte son et les analyses IA demandent une vérification sur le PC cible.
+Ouvrir [BandStudio-Setup.exe](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe). L’application s’installe dans le compte Windows. Cliquer sur **Accepter et installer** pour télécharger et vérifier les huit moteurs. Une interruption se reprend depuis **Réglages → Analyses locales → Installer tous les moteurs**. Une installation portable existante utilise le même bouton après sa mise à jour. Le ZIP portable reste disponible dans les Releases. Le paquet embarque Python et FFmpeg ; WebView2 et .NET Framework 4.8 sont nécessaires. Les essais CI utilisent Windows et un dossier avec accents/espaces, avec les bibliothèques marquées comme téléchargées par Windows. Le pilote de la carte son et les analyses IA demandent une vérification sur le PC cible.
+
+### Si le journal mentionne WinRAR ou WebView2
+
+Un chemin contenant `Rar$…rartemp` ou `7zO….tmp` indique une ouverture depuis un outil d’archives. Ferme cette copie. Utilise **BandStudio-Setup.exe**, ou extrais le ZIP entier dans un dossier permanent avant d’ouvrir **BandStudio.exe**. Un projet existant reste dans sa bibliothèque.
+
+Si une commande échoue, ouvre **Réglages → Afficher les logs**. Note la version en bas à droite, le bouton utilisé et la dernière ligne du traceback. Si le message concerne une fenêtre WebView2 déjà fermée, précise si tu venais de quitter l’application. Pour un moteur, ouvre aussi **Journal** dans l’assistant.
 
 ### Erreur `Python.Runtime.Loader.Initialize` au démarrage
 
@@ -67,13 +75,13 @@ L’erreur `numpy.core.multiarray failed to import` peut venir de NumPy 2 avec s
 
 ## macOS
 
-**Mac Apple Silicon (macOS 15 ou ultérieur).** [Télécharge le DMG complet](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg), quitte BandStudio et ouvre **Installer BandStudio**. Lis les licences puis clique sur **Accepter et installer** ou **Accepter et mettre à jour**. La fenêtre indique le moteur en cours, les téléchargements et les vérifications. Après une interruption, **Reprendre** réutilise les étapes terminées. Clique sur **Ouvrir BandStudio** à la fin.
+**Mac Intel et Apple Silicon (macOS 15 ou ultérieur).** Télécharge le [DMG Intel](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg) ou le [DMG Apple Silicon](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg), quitte BandStudio et ouvre **Installer BandStudio**. Lis les licences puis clique sur **Accepter et installer** ou **Accepter et mettre à jour**. La fenêtre indique le moteur en cours, les téléchargements et les vérifications. Après une interruption, **Reprendre** réutilise les étapes terminées. Clique sur **Ouvrir BandStudio** à la fin.
 
-Prévois une connexion Internet pour la première installation complète. Les moteurs de séparation, de paroles (Whisper et alignement français, anglais et espagnol), de rythme, de structure, d’accords, de batterie et de chant/chœurs sont préparés dans ton compte. Les modèles compatibles utilisent Metal ou Core ML. Le traitement local peut continuer sur le processeur si une opération GPU est indisponible.
+Prévois une connexion Internet pour la première installation complète. Les moteurs de séparation, de paroles (Whisper et alignement français, anglais et espagnol), de rythme, de structure, d’accords, de batterie et de chant/chœurs sont préparés dans ton compte. Sur Intel, les moteurs utilisent les dépendances compatibles avec ce processeur. Sur Apple Silicon, les modèles compatibles utilisent Metal ou Core ML. Le traitement local peut continuer sur le processeur si une opération GPU est indisponible.
 
-**Installation existante.** Dans **Réglages**, vérifie les mises à jour puis quitte et rouvre BandStudio. Sur Apple Silicon, **Installer tous les moteurs** ouvre l’assistant de mise à niveau. Tu peux aussi le retrouver dans le menu **BandStudio**. L’assistant conserve la bibliothèque, les réglages et une copie de l’application précédente.
+**Installation existante.** Dans **Réglages**, vérifie les mises à jour puis quitte et rouvre BandStudio. Sur les deux architectures, **Réglages → Installer tous les moteurs** ouvre l’assistant de mise à niveau. Tu peux aussi le retrouver dans le menu **BandStudio**. L’assistant conserve la bibliothèque, les réglages et une copie de l’application précédente.
 
-Le [DMG de base pour Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-macOS-arm64.dmg) inclut Python ARM64, FFmpeg et les modèles Demucs pour l’import, la lecture et la séparation hors connexion. Les DMG sont distribués sans notarisation Apple. Si macOS demande une confirmation, vérifie que le fichier vient de la distribution GitHub officielle puis utilise **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**.
+Le [DMG de base pour Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.1-macOS-arm64.dmg) inclut Python ARM64, FFmpeg et les modèles Demucs pour l’import, la lecture et la séparation hors connexion. Les DMG sont distribués sans notarisation Apple. Si macOS demande une confirmation, vérifie que le fichier vient de la distribution GitHub officielle puis utilise **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**.
 
 ### Construire l’application depuis les sources
 

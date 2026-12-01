@@ -13,7 +13,7 @@ from studio_export_resources import export_resources
 
 ROOT=Path(__file__).resolve().parents[1]
 BUILD=ROOT/'desktop-build/standalone'
-VERSION='1.1.0'
+from studio_version import VERSION
 
 
 def copy(source,target):

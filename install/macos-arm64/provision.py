@@ -15,9 +15,19 @@ import urllib.request
 
 RESOURCES = Path(__file__).resolve().parent
 SUPPORT = Path.home() / 'Library/Application Support/BandStudio'
+ARCH = platform.machine()
+TORCH_VERSION = '2.2.2' if ARCH == 'x86_64' else '2.5.1'
+VISION_VERSION = '0.17.2' if ARCH == 'x86_64' else '0.20.1'
 APPLICATION = Path.home() / 'Applications/BandStudio.app'
 STEPS = ('Audio et séparation', 'Paroles et alignement', 'Rythme et éléments de batterie',
          'Accords', 'Transcription batterie', 'Structure', 'Chant, chœurs et création', 'Vérification et activation')
+
+
+def step_label(index):
+    if os.environ.get('BANDSTUDIO_UI_LANGUAGE') == 'en':
+        return ('Audio and separation', 'Lyrics and alignment', 'Rhythm and drums', 'Chords',
+                'Drum transcription', 'Song structure', 'Vocals and creation', 'Verification and activation')[index]
+    return STEPS[index]
 
 
 def run(*args, **kwargs):
@@ -49,10 +59,12 @@ def clone(source, target):
 
 # Probes run in the worker's own interpreter with external model access disabled.
 # Existing installs, interrupted downloads and locally removed components all use this path.
-PROBES = [
-    ('', """import demucs, librosa, numpy, reportlab, qrcode, scipy, soundfile, torch, torchaudio
+BASE_PROBE = """import librosa, numpy, reportlab, qrcode, scipy, soundfile
 assert Path('import-tools/ffmpeg').is_file()
-assert numpy.__version__ == '1.26.4' and torch.__version__.split('+')[0] == '2.5.1'
+"""
+PROBES = [
+    ('-demucs', """import demucs, numpy, torch, torchaudio
+assert numpy.__version__ == '1.26.4' and torch.__version__.split('+')[0] == torch_version
 assert all(checksum(Path('torch-cache/hub/checkpoints', n)) == h for n,h in models.items())
 """),
     ('-words', """import whisper, reacue_transcribe as transcription, reacue_words as words
@@ -100,19 +112,25 @@ MusicgenConfig.from_pretrained('creative/musicgen-small', local_files_only=True)
 
 def ready(engine, index, models):
     name, probe = PROBES[index]
+    if index == 0 and not probe_environment(engine, '', BASE_PROBE, models):
+        return False
+    return probe_environment(engine, name, probe, models)
+
+
+def probe_environment(engine, name, probe, models):
     python = engine / ('.venv' + name) / 'bin/python'
     if not python.is_file():
         return False
     script = """import hashlib, platform, sys
 from pathlib import Path
 sys.path.insert(0, 'tools')
-assert platform.machine() == 'arm64'
+
 def checksum(filename):
     with open(filename, 'rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 """
     try:
-        result = subprocess.run([python, '-c', script + 'models = ' + repr(models) + '\n' + probe],
+        result = subprocess.run([python, '-c', script + f'assert platform.machine() == {ARCH!r}\ntorch_version = {TORCH_VERSION!r}\n' + 'models = ' + repr(models) + '\n' + probe],
                                 env={**os.environ, 'HF_HUB_OFFLINE':'1'}, cwd=engine,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
@@ -147,8 +165,9 @@ def setup(engine, previous):
 
     def core():
         environment('.venv')
-        pip(base, '-r', 'requirements-stems.txt', 'torch==2.5.1', 'torchaudio==2.5.1',
-            'scipy==1.13.1', 'librosa==0.11.0', 'numba==0.62.1', 'llvmlite==0.45.1',
+        stem_python = engine/'.venv-demucs/bin/python'
+        pip(stem_python, '-r', 'requirements-stems.txt', 'torch=='+TORCH_VERSION, 'torchaudio=='+TORCH_VERSION)
+        pip(base, 'numpy==1.26.4', 'scipy==1.13.1', 'librosa==0.11.0', 'numba==0.62.1', 'llvmlite==0.45.1',
             'imageio-ffmpeg==0.6.0', 'soundfile==0.13.1', 'reportlab==4.4.10', 'qrcode[pil]==8.2')
         tools = engine / 'import-tools'
         tools.mkdir(exist_ok=True)
@@ -200,12 +219,12 @@ for name in s.CKPTS:
         path.unlink()
 """)
             # Known-compatible model serialization and the torchvision ABI.
-            pip(python, 'torch==2.5.1', 'torchaudio==2.5.1', 'torchvision==0.20.1')
-        run('/bin/bash', engine / 'install' / ('install_' + name + '_mac.sh'), 'fr')
+            pip(python, 'torch=='+TORCH_VERSION, 'torchaudio=='+TORCH_VERSION, 'torchvision=='+VISION_VERSION)
+        run('/bin/bash', engine / 'install' / ('install_' + name + '_mac.sh'), os.environ.get('BANDSTUDIO_UI_LANGUAGE','fr'))
 
     def rhythm():
         python = engine / '.venv-demucs/bin/python'
-        pip(python, '-r', 'requirements-stems.txt', 'torch==2.5.1', 'torchaudio==2.5.1', 'numpy==1.26.4', 'beat-this==1.1.0',
+        pip(python, '-r', 'requirements-stems.txt', 'torch=='+TORCH_VERSION, 'torchaudio=='+TORCH_VERSION, 'numpy==1.26.4', 'beat-this==1.1.0',
             'rotary-embedding-torch==0.6.5', 'soxr==0.3.7', 'gdown==5.2.0')
         for name in ('rhythm', 'drumsep'):
             run(python, engine / 'tools/setup_studio_models.py', engine, name)
@@ -213,8 +232,8 @@ for name in s.CKPTS:
 
     def creative():
         python = environment('.venv-creative')
-        pip(python, 'torch==2.5.1', 'torchaudio==2.5.1', 'numpy==1.26.4', 'soundfile==0.13.1',
-            'transformers==4.44.2', 'sentencepiece==0.2.0', 'safetensors==0.4.5', 'onnxruntime==1.20.1')
+        pip(python, 'torch=='+TORCH_VERSION, 'torchaudio=='+TORCH_VERSION, 'numpy==1.26.4', 'soundfile==0.13.1',
+            'transformers==4.44.2', 'sentencepiece==0.2.0', 'safetensors==0.4.5', 'onnxruntime==1.19.2' if ARCH == 'x86_64' else 'onnxruntime==1.20.1')
         run(python, engine / 'tools/setup_studio_creative.py', engine)
         run(python, '-c', 'import onnxruntime; from transformers import MusicgenForConditionalGeneration')
 
@@ -229,7 +248,7 @@ for name in s.CKPTS:
         if not alias.exists() and not alias.is_symlink():
             alias.symlink_to('.venv')
     for i, action in enumerate(actions):
-        print(f'BANDSTUDIO_STEP {i+1}/8 {STEPS[i]}', flush=True)
+        print(f'BANDSTUDIO_STEP {i+1}/8 {step_label(i)}', flush=True)
         marker = markers / str(i)
         if ready(engine, i, models):
             print('Déjà installé et vérifié.', flush=True)
@@ -252,7 +271,7 @@ def activate(app, candidate):
         archive = staged / 'Contents/Resources/engine-installer.zip'
         run('/usr/bin/ditto', '-c', '-k', '--keepParent', RESOURCES.parents[1], archive)
         old_config = config(app)
-        (staged / 'Contents/Resources/studio.json').write_text(json.dumps({**old_config, 'runtime': str(candidate)}))
+        (staged / 'Contents/Resources/studio.json').write_text(json.dumps({'library': str(Path.home()/'Music/BandStudio'), **old_config, 'runtime': str(candidate)}))
         run('/usr/bin/codesign', '--force', '--sign', '-', staged)
         run('/usr/bin/codesign', '--verify', '--deep', '--strict', staged)
         if app.exists():
@@ -268,8 +287,8 @@ def activate(app, candidate):
 
 
 def install(app=APPLICATION):
-    if platform.system() != 'Darwin' or platform.machine() != 'arm64' or os.geteuid() == 0:
-        raise RuntimeError('Lance cet installeur depuis ton compte sur un Mac Apple Silicon.')
+    if platform.system() != 'Darwin' or ARCH != (RESOURCES/'architecture').read_text().strip() or os.geteuid() == 0:
+        raise RuntimeError('Lance cet installeur depuis ton compte sur un Mac compatible avec ce paquet.')
     SUPPORT.mkdir(parents=True, exist_ok=True)
     with (SUPPORT / '.installer.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -297,20 +316,23 @@ def install(app=APPLICATION):
                 if name.startswith(('.venv', 'python')):
                     binary = source / 'bin/python'
                     if not binary.exists() or subprocess.run(
-                            ['lipo', binary, '-verify_arch','arm64'], capture_output=True).returncode:
+                            ['lipo', binary, '-verify_arch',ARCH], capture_output=True).returncode:
                         continue
                 clone(source, candidate / name)
         setup(candidate, previous)
-        print('BANDSTUDIO_STEP 8/8 ' + STEPS[-1], flush=True)
-        for name in ('', '-demucs', '-words', '-chords', '-drums', '-structure', '-creative'):
+        print('BANDSTUDIO_STEP 8/8 ' + step_label(-1), flush=True)
+        for name in ('-demucs', '-words', '-chords', '-drums', '-structure', '-creative'):
             python = candidate / ('.venv' + name) / 'bin/python'
-            run(python, '-c', "import platform, torch; assert platform.machine() == 'arm64'")
-        run(candidate / '.venv/bin/python', '-c', 'import librosa, soundfile, reportlab, qrcode, demucs')
+            run(python, '-c', f"import platform, torch; assert platform.machine() == {ARCH!r}")
+        run(candidate / '.venv/bin/python', '-c', 'import librosa, soundfile, reportlab, qrcode')
         run(candidate / '.venv-demucs/bin/python', '-c', 'import demucs, beat_this, soundfile')
-        (candidate / '.complete-arm64-v1').touch()
-        running = subprocess.run(['/usr/bin/pgrep','-u',str(os.getuid()),'-x','BandStudio'],capture_output=True)
-        if running.returncode != 1:
-            raise RuntimeError('Quitte BandStudio, puis clique sur Reprendre.')
+        (candidate / f'.complete-{ARCH}-v1').touch()
+        executable = app/'Contents/MacOS/BandStudio'
+        if executable.is_file():
+            running = subprocess.run(['/usr/sbin/lsof', '-t', '-a', '-c', '/^BandStudio$/',
+                                      '-u', str(os.getuid()), str(executable)], capture_output=True)
+            if running.returncode != 1:
+                raise RuntimeError('Quitte BandStudio, puis clique sur Reprendre.')
         intact = previous == candidate and subprocess.run(
             ['/usr/bin/codesign','--verify','--strict','--deep',app],capture_output=True).returncode == 0
         if not intact:

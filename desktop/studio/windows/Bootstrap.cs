@@ -22,6 +22,9 @@ class Bootstrap {
             var info=new ProcessStartInfo(Path.Combine(root,"engine","python","python.exe"),"\""+Path.Combine(root,"engine","windows","launcher.py")+"\"");
             info.WorkingDirectory=root; info.UseShellExecute=false; info.CreateNoWindow=true; info.RedirectStandardOutput=true; info.RedirectStandardError=true;
             info.EnvironmentVariables["PYTHONUTF8"]="1";
+            info.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
+            info.StandardOutputEncoding=System.Text.Encoding.UTF8;
+            info.StandardErrorEncoding=System.Text.Encoding.UTF8;
             using(var writer=new StreamWriter(log,false)) {
                 object gate=new object();
                 using(var process=new Process()) {

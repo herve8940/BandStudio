@@ -69,7 +69,7 @@ final class StudioDiagnostics {
 extension StudioApp {
     func supportCommand(_ command:String,_ args:[String:Any])->Bool {
         if command=="supportInfo" {
-            var environment="BandStudio 1.1.0 · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+            var environment="BandStudio \(appVersion) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
             #if arch(arm64)
             environment += " · arm64"
             #else
@@ -105,13 +105,13 @@ extension StudioApp {
         if command=="showLogs" {NSWorkspace.shared.open(StudioDiagnostics.shared.folder);return true}
         if command=="reportBug" {
             var url=URLComponents(string:"https://github.com/herve8940/BandStudio/issues/new")!
-            url.queryItems=[URLQueryItem(name:"title",value:"[Bug] "),URLQueryItem(name:"labels",value:"bug"),URLQueryItem(name:"body",value:uiText("## Problème\n\n## Pour reproduire\n1. \n\n## Résultat attendu\n\n## Environnement\nBandStudio 1.1.0 · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)\n\nJoindre si utile le diagnostic exporté depuis Réglages après vérification.", "## Issue\n\n## Steps to reproduce\n1. \n\n## Expected result\n\n## Environment\nBandStudio 1.1.0 · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)\n\nIf helpful, review and attach the diagnostic file exported from Settings."))]
+            url.queryItems=[URLQueryItem(name:"title",value:"[Bug] "),URLQueryItem(name:"labels",value:"bug"),URLQueryItem(name:"body",value:uiText("## Problème\n\n## Pour reproduire\n1. \n\n## Résultat attendu\n\n## Environnement\nBandStudio \(appVersion) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)\n\nJoindre si utile le diagnostic exporté depuis Réglages après vérification.", "## Issue\n\n## Steps to reproduce\n1. \n\n## Expected result\n\n## Environment\nBandStudio \(appVersion) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString)\n\nIf helpful, review and attach the diagnostic file exported from Settings."))]
             NSWorkspace.shared.open(url.url!);return true
         }
         if command=="exportDiagnostics" {
             let panel=NSSavePanel();panel.nameFieldStringValue="BandStudio-diagnostic.txt";panel.allowedFileTypes=["txt"]
             if panel.runModal() == .OK,let target=panel.url {
-                var text=uiText("BandStudio 1.1.0\nmacOS \(ProcessInfo.processInfo.operatingSystemVersionString)\nVérifie ce fichier avant de le partager. Aucun audio ni projet inclus.\n\n", "BandStudio 1.1.0\nmacOS \(ProcessInfo.processInfo.operatingSystemVersionString)\nReview before sharing. No audio or projects included.\n\n")
+                var text=uiText("BandStudio \(appVersion)\nmacOS \(ProcessInfo.processInfo.operatingSystemVersionString)\nVérifie ce fichier avant de le partager. Aucun audio ni projet inclus.\n\n", "BandStudio \(appVersion)\nmacOS \(ProcessInfo.processInfo.operatingSystemVersionString)\nReview before sharing. No audio or projects included.\n\n")
                 for i in (0...3).reversed(){let file=StudioDiagnostics.shared.folder.appendingPathComponent(i==0 ? "application.log" : "application.log.\(i)");text += (try? String(contentsOf:file,encoding:.utf8)) ?? ""}
                 perform{try text.write(to:target,atomically:true,encoding:.utf8);notice=uiText("Diagnostic exporté. Vérifie-le avant de le joindre au signalement.", "Diagnostics exported. Review the file before attaching it to your report.");sendState()}
             };return true

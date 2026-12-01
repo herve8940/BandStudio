@@ -13,7 +13,10 @@ from urllib.parse import urlencode
 import zipfile
 
 REPOSITORY = 'herve8940/BandStudio'
-VERSION = '1.1.0'
+try:
+    VERSION = json.loads(Path(__file__).with_name("capabilities.json").read_text())["version"]
+except (OSError, ValueError, KeyError):
+    VERSION = "dev"
 
 # BEGIN GENERATED COMMUNITY
 COMMUNITY = {
@@ -115,6 +118,8 @@ def summary():
           'os_version':platform.release(), 'architecture':platform.machine(), 'python':platform.python_version()}
     try:
         build=json.loads(Path(__file__).with_name('build.json').read_text(encoding='utf-8'))
+        if isinstance(build.get('version'), str):info['version']=build['version']
+        if build.get('local') is True:info['local']=True
         commit=build.get('commit','')
         if re.fullmatch('[0-9a-f]{40}',commit):info['commit']=commit
     except (OSError,ValueError,TypeError):pass

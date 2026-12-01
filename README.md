@@ -4,20 +4,27 @@
 
 **BandStudio est disponible en français et en anglais sur Mac et Windows.**
 
-[Site officiel](https://herve8940.github.io/BandStudio/) · [Télécharger pour Windows](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-1.1.0-Windows-x64.zip) · [Guide macOS](docs/BANDSTUDIO.md#macos) · [English](README.en.md)
+[Site officiel](https://herve8940.github.io/BandStudio/) · [Télécharger pour Windows](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) · [Guide macOS](docs/BANDSTUDIO.md#macos) · [English](README.en.md)
 
 ![L’éditeur de BandStudio avec un projet de démonstration, les pistes et les passages à réécouter](site/assets/editor-review.jpg)
 
 ## Installer BandStudio
 
-| Ton ordinateur | Pour démarrer |
-| --- | --- |
-| **Windows 11 x64** | Extrais le ZIP entier dans un dossier accessible en écriture, puis lance **BandStudio.exe**. Python et FFmpeg sont inclus. WebView2 et .NET Framework 4.8 sont requis. Les moteurs facultatifs s’installent dans **Réglages → Analyses locales**. |
-| **Mac Intel ou Apple Silicon déjà équipé** | Dans **Réglages**, vérifie les mises à jour. Une fois le téléchargement terminé, quitte BandStudio et rouvre-le. |
-| **Première installation sur Mac Apple Silicon (macOS 15 ou ultérieur)** | [Télécharge le DMG Mac ARM64](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg), ouvre-le, puis double-clique sur **Installer BandStudio**. L’assistant installe tous les moteurs et affiche l’avancement. |
-| **Première installation sur Mac Intel** | [Construire depuis les sources avec un moteur préparé](docs/BANDSTUDIO.md#macos). |
+| Ton ordinateur | Téléchargement | Premier geste |
+| --- | --- | --- |
+| **Windows 11 x64** | [BandStudio-Setup.exe](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Setup.exe) | Ouvre le fichier EXE. |
+| **Mac Apple Silicon** | [BandStudio-Complet-macOS-arm64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-arm64.dmg) | Ouvre le DMG, puis double-clique sur **Installer BandStudio**. |
+| **Mac Intel** | [BandStudio-Complet-macOS-x64.dmg](https://github.com/herve8940/BandStudio/releases/latest/download/BandStudio-Complet-macOS-x64.dmg) | Ouvre le DMG Intel, puis double-clique sur **Installer BandStudio**. |
 
-**Nouveautés du 27 novembre 2026 · BandStudio 1.1.0**
+Sur Mac, ouvre **menu Apple  → À propos de ce Mac**. Si la ligne **Puce** indique Apple M1, M2 ou une autre puce de la série M, prends **Mac Apple Silicon**. Si la ligne **Processeur** indique Intel, prends **Mac Intel**. Les deux DMG complets demandent macOS 15 ou ultérieur.
+
+**Première installation.** Connecte-toi à Internet, lis les licences des modèles, puis clique sur **Accepter et installer**. L’assistant prépare chaque moteur et le vérifie. À la fin, choisis **Ouvrir BandStudio**.
+
+**Tu as déjà BandStudio ?** Ouvre **Réglages → Vérifier maintenant**. Après le téléchargement de la mise à jour, quitte et rouvre l’application. Choisis **Réglages → Installer tous les moteurs**. L’assistant vérifie les moteurs présents et conserve tes morceaux. En cas de coupure, ouvre **Journal**, puis **Reprendre**. La version et la révision figurent en bas à droite.
+
+**BandStudio 1.1.1** réunit l’installation des moteurs dans un seul assistant. [Notes de version](docs/RELEASE_2026-12-01.md)
+
+**Déjà disponible depuis le 27 novembre · Zoom et boucles A–B**
 
 Zoome sur un refrain, puis fais glisser le cadre de la vue d’ensemble pour examiner le couplet suivant pendant que la musique continue. **Revenir à la lecture** te ramène à ce que tu entends, au même niveau de zoom.
 
@@ -36,6 +43,7 @@ Pour choisir la langue de l’application, ouvre **Réglages → Langue de l’i
 ## Pendant la répétition
 
 - **Écoute**. Règle le volume, le panoramique, la vitesse et la transposition. Isole ta partie ou joue avec les autres pistes. Les instruments disponibles dépendent du modèle installé.
+- **Boucle à l’oreille**. Ouvre **Explorer**, lance la lecture, appuie sur **I** au début du passage et sur **O** à la fin, puis clique sur **Boucler A–B**.
 - **Repères**. Ajuste le tempo, les sections, le métronome et le décompte. Compare les grilles d’accords, choisis ton capo et cale les paroles sur le chant.
 - **Exports**. Récupère le mix, les pistes séparées, les paroles LRC/SRT, le MIDI de batterie, la fiche PDF ou le projet REAPER. Les pistes audio exportées individuellement gardent leur vitesse et leur hauteur d’origine.
 

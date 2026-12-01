@@ -13,6 +13,15 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     var library:URL!
     var runtime:URL!
     var webRoot:URL!
+    var appVersion:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "dev" }
+    lazy var installedBuild:[String:Any] = {
+        var info:[String:Any] = ["version":appVersion]
+        if let url=runtime?.appendingPathComponent("build.json"), let data=try? Data(contentsOf:url),
+           let build=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any] {
+            info.merge(build) { _, installed in installed }
+        }
+        return info
+    }()
     var busy=false
     var job:Process?
     var jobName=""
@@ -58,7 +67,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     var displayClock:TimingGrid?
 
     func applicationDidFinishLaunching(_ notification:Notification) {
-        StudioDiagnostics.shared.event("startup",["version":"1.1.0","os":ProcessInfo.processInfo.operatingSystemVersionString])
+        StudioDiagnostics.shared.event("startup",["version":appVersion,"os":ProcessInfo.processInfo.operatingSystemVersionString])
         NSApp.setActivationPolicy(.regular)
         let resources=Bundle.main.resourceURL!
         webRoot=resources.appendingPathComponent("web").absoluteURL
@@ -109,7 +118,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
             do{try load(URL(fileURLWithPath:path))}catch{notice=error.localizedDescription}
         }
     }
-    @objc func about() {NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"BandStudio",.applicationVersion:uiText("1.1.0 · préparation pour REAPER", "1.1.0 · song preparation for REAPER"),.credits:NSAttributedString(string:uiText("Stems, appels, décompte, paroles, accords et projets REAPER\nTraitement local sur ce Mac", "Stems, announcements, count-ins, lyrics, chords and REAPER projects\nProcessed locally on this Mac"))])}
+    @objc func about() {NSApp.orderFrontStandardAboutPanel(options:[.applicationName:"BandStudio",.applicationVersion:appVersion+" · "+uiText("préparation pour REAPER", "song preparation for REAPER"),.credits:NSAttributedString(string:uiText("Stems, appels, décompte, paroles, accords et projets REAPER\nTraitement local sur ce Mac", "Stems, announcements, count-ins, lyrics, chords and REAPER projects\nProcessed locally on this Mac"))])}
     func projectList()->[[String:String]] {
         guard let library=library else{return []}
         let hidden=pendingTrashedProjects()
@@ -192,7 +201,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         let object=(try? JSONSerialization.jsonObject(with:JSONEncoder().encode(display))) ?? [:]
         let lists=(try? JSONSerialization.jsonObject(with:JSONEncoder().encode(setlists))) ?? []
         let providers=ChordProvider.all.map{["id":$0.id,"publisher":$0.publisher,"domain":$0.domain,"automatic":$0.template != nil] as [String:Any]}
-        send(["type":"state","project":object,"duration":project.duration,"loaded":root != nil,"library":projectList(),"analysisPlan":analysisPlan(),"trashAvailable":hasTrashedProjects(),"setlists":lists,"busy":busy,"job":jobName,"jobTask":jobKind,"jobID":jobIdentifier,"jobPlan":jobPlan,"jobPlanIndex":jobPlanIndex,"notice":notice,"undo":!history.isEmpty,"redo":!future.isEmpty,"revision":revision,"lastExport":lastExport,"guidesReady":project.guideKey==project.desiredGuideKey(),"chordProviders":providers,"exploreAdaptation":true,"sheetClockPending":waitingForClock])
+        send(["type":"state","build":installedBuild,"engineInstaller":engineInstaller != nil,"project":object,"duration":project.duration,"loaded":root != nil,"library":projectList(),"analysisPlan":analysisPlan(),"trashAvailable":hasTrashedProjects(),"setlists":lists,"busy":busy,"job":jobName,"jobTask":jobKind,"jobID":jobIdentifier,"jobPlan":jobPlan,"jobPlanIndex":jobPlanIndex,"notice":notice,"undo":!history.isEmpty,"redo":!future.isEmpty,"revision":revision,"lastExport":lastExport,"guidesReady":project.guideKey==project.desiredGuideKey(),"chordProviders":providers,"exploreAdaptation":true,"sheetClockPending":waitingForClock])
         sendTransport()
     }
     func changed(invalidate:Bool=true) throws {
@@ -425,6 +434,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
                 notice = language == "en" ? "Restart BandStudio to use English." : "Redémarre BandStudio pour utiliser le français."
                 return
             }
+            if command == "installAllEngines" {openEngineInstaller();return}
             if command == "artwork" {try artworkCommand(args);return}
             if command == "ready" {frontendReady=true;sendState();sendUpdate();try startQueue();send(queueState);offerEngineUpdate();if automaticUpdates{checkUpdates()};return}
             if command == "import" {chooseAudio(new:true,prepare:args["prepare"] as? Bool ?? true);return}

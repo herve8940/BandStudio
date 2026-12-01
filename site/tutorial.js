@@ -29,6 +29,10 @@ function show(index, navigate = false) {
 }
 
 function followHash() {
+  if (location.hash === '#installation') {
+    const setup = document.getElementById('installation');
+    if (setup) setup.open = true;
+  }
   const match = /^#step-(\d+)$/.exec(location.hash);
   show(match ? Number(match[1]) - 1 : 0);
 }

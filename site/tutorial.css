@@ -40,3 +40,8 @@
   .tutorial-nav a { font-size: .9rem; padding-inline: .3rem; gap: .35rem; }
   .guide-end { display: grid; gap: .65rem; }
 }
+
+.install-guide{margin:0 0 1.2rem;border-block:1px solid currentColor;padding:.85rem 0}
+.install-guide summary{cursor:pointer;font-weight:700}
+.install-guide>div{max-width:75ch;line-height:1.6}
+.install-guide a{font-weight:700;text-decoration:underline}

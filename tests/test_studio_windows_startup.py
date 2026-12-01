@@ -102,3 +102,29 @@ def test_interface_preference_and_worker_language_are_independent_of_song(tmp_pa
     with pytest.raises(ValueError):
         ui_language.save_language('invalid')
     assert ui_language.startup_language() == 'fr'
+
+@pytest.mark.parametrize('name', [
+    'Rar$EXa24992.42253.rartemp', '7zOaB24.tmp', '12345678-abcd-4321-9876-123456789012_BandStudio.zip.a12',
+])
+def test_archive_viewer_requires_permanent_extraction(tmp_path, name):
+    from windows.startup import archive_preview
+    assert archive_preview(tmp_path/name/'BandStudio/engine', tmp_path)
+    assert not archive_preview(tmp_path/'BandStudio éxtrait/engine',tmp_path)
+    assert not archive_preview(tmp_path/name/'BandStudio/engine',tmp_path/'other-temp')
+
+
+def test_queued_transport_is_dropped_only_after_window_closes(monkeypatch):
+    import types
+    from windows.window_messages import post
+    monkeypatch.setitem(sys.modules,'System',types.SimpleNamespace(Action=lambda f:f,
+        InvalidOperationException=ValueError,ObjectDisposedException=RuntimeError))
+    pending,received=[],[]
+    core=types.SimpleNamespace(PostWebMessageAsJson=received.append)
+    control=types.SimpleNamespace(IsDisposed=False,Disposing=False,CoreWebView2=core)
+    form=types.SimpleNamespace(IsHandleCreated=True,IsDisposed=False,Disposing=False,webview=control,BeginInvoke=pending.append)
+    post(form,'open',lambda:False)
+    pending.pop()()
+    post(form,'closing',lambda:False)
+    control.IsDisposed=True
+    pending.pop()()
+    assert received==['open']

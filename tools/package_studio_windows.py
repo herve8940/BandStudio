@@ -18,7 +18,7 @@ from studio_export_resources import export_resources
 sys.path.insert(0,str(ROOT/'desktop/studio'))
 from chord_provider_defaults import write_catalog
 
-VERSION='1.1.0'
+from studio_version import VERSION, build_info
 
 
 def download(url,target):
@@ -68,7 +68,7 @@ def build(output):
         destination.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(source,destination)
     write_catalog(engine)
-    (engine/'build.json').write_text(json.dumps({'version':VERSION,'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'runtime':1}))
+    (engine/'build.json').write_text(json.dumps(build_info()))
     shutil.copy2(ROOT/'desktop/studio/README.en.txt',package/'README.en.txt')
     shutil.copy2(ROOT/'desktop/studio/windows/LIRE-MOI.txt',package/'LIRE-MOI.txt')
     shutil.copy2(ROOT/'desktop/studio/windows/THIRD_PARTY.txt',package/'WINDOWS_THIRD_PARTY.txt')

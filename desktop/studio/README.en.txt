@@ -1,12 +1,8 @@
-BandStudio 1.1.0 — prepare a song for rehearsal and REAPER
+BandStudio — prepare a song for rehearsal and REAPER
 
 GET STARTED
 On Windows, extract the entire ZIP into a writable folder and open BandStudio.exe.
-Windows requires WebView2 and .NET Framework 4.8. In Settings → Local analysis,
-install the engines you need. The first download requires an internet connection.
-On an existing Mac installation, open Settings and choose Check now. Quit and reopen
-BandStudio after the update downloads. For a first-time Mac build, see the setup
-guide at https://github.com/herve8940/BandStudio/blob/main/docs/BANDSTUDIO.md#macos.
+Windows: open BandStudio-Setup.exe. Mac: open the disk image for your processor, then Installer BandStudio. Choose Accept and install. For an existing installation, open Settings → Install all engines. If a download fails, check Log and choose Resume. The installed version is shown at the bottom right.
 
 Choose English or Français in Settings → Interface language, then restart BandStudio.
 Song titles, lyrics, notes and custom markers keep the text you entered. Set the

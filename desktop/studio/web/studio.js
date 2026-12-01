@@ -129,6 +129,20 @@ function jobProgress(data){
 }
 $('automaticUpdates').onchange=()=>send('automaticUpdates',{enabled:$('automaticUpdates').checked});
 window.studioReceive=data=>{
+ if (data.type === 'state') {
+  $('engineSettings').hidden = !data.engineInstaller || data.platform === 'windows';
+  if (data.platform === 'windows') {
+   document.querySelectorAll('[data-action=installAllEngines],[data-engine-install]').forEach(button => {
+    button.disabled = Boolean(data.installingComponent || data.busy);
+   });
+  }
+  const build = data.build;
+  if (build?.version) {
+   const revision = build.commit ? ' · ' + build.commit.slice(0, 8) : '';
+   $('installedVersion').textContent = 'BandStudio ' + build.version + revision + (build.local ? ' · local' : '');
+   $('installedVersion').hidden = false;
+  }
+ }
  if (data.type==='cuePosition') {
   if (state.project.id===data.projectID && $('editor').open && edit.capture && edit.capture===data.request && Number.isFinite(data.time)) {
    $('editStart').value=data.time.toFixed(3);

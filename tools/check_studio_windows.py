@@ -39,6 +39,7 @@ def check(archive,report):
             print(result.stdout);print(result.stderr)
             logname=target.stem if flag=='--gui-smoke' else flag[2:]
             (report/(logname+'.log')).write_text(result.stdout+'\n'+result.stderr,encoding='utf-8')
+            assert 'ObjectDisposedException' not in result.stderr, result.stderr
             if result.returncode:raise RuntimeError(flag+' failed: '+str(result.returncode))
         smoke=json.loads((root/'Test technique/smoke-result.json').read_text())
         gui=json.loads((report/'interface.json').read_text())
