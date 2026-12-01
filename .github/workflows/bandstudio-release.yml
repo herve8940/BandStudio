@@ -115,7 +115,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-15, arch: arm64, suffix: arm64}
+          # The native app is tested on macOS 15 above. Exercise the full installer
+          # on a second supported Apple Silicon image.
+          - {os: macos-26, arch: arm64, suffix: arm64}
           - {os: macos-15-intel, arch: x86_64, suffix: x64}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
