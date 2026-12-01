@@ -3,9 +3,14 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 class Bootstrap {
+    static string LocalData() {
+        string path = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        return String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) : path;
+    }
     static bool English() {
         try {
-            string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BandStudio", "ui-language.txt");
+            string file = Path.Combine(LocalData(), "BandStudio", "ui-language.txt");
             if (File.Exists(file)) {
                 string language = File.ReadAllText(file).Trim();
                 if (language == "fr" || language == "en") return language == "en";
@@ -15,7 +20,7 @@ class Bootstrap {
     }
     [STAThread] static void Main() {
         string root=AppDomain.CurrentDomain.BaseDirectory;
-        string logs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BandStudio","Logs");
+        string logs=Path.Combine(LocalData(),"BandStudio","Logs");
         string log=Path.Combine(logs,"startup.log");
         try {
             Directory.CreateDirectory(logs);
