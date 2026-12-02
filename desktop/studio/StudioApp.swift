@@ -348,11 +348,11 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         if !chordSource.isEmpty && (kind != "chords" || project.chordReference?.sources.contains(where:{$0.url==chordSource}) != true) {throw StudioError(uiText("Choisis une grille trouvée pour ce morceau.", "Choose a chart found for this song."))}
         try startJob(kind,input:project.audioURL(source,root:root),arguments:["--model",model,"--language",language,"--quality",quality]+(reanalyze ? ["--reanalyze"] : [])+(chordSource.isEmpty ? [] : ["--chord-source",chordSource])) {result in
             if ["lyrics","lyricscorrect","chords","drums"].contains(kind) {try self.applyTextAnalysis(kind == "lyricscorrect" ? "lyrics" : kind,result:result)}
-            else{try self.applyAnalysis(kind,result:result,reanalyze:reanalyze);self.notice=uiText("Analyse terminée. Vérifie les nouvelles propositions à l’écoute.", "Analysis complete. Listen to check the new suggestions.")}
+            else{try self.applyAnalysis(kind,result:result,sourceOffset:source.offset,reanalyze:reanalyze);self.notice=uiText("Analyse terminée. Vérifie les nouvelles propositions à l’écoute.", "Analysis complete. Listen to check the new suggestions.")}
             try completion?()
         }
     }
-    func applyAnalysis(_ kind:String,result:URL,reanalyze:Bool=false) throws {
+    func applyAnalysis(_ kind:String,result:URL,sourceOffset:Double,reanalyze:Bool=false) throws {
         guard let root=root else{return}
         let data=try Data(contentsOf:result)
         let object=try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
@@ -373,7 +373,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
                 let relative="Audio/"+UUID().uuidString+"-"+role+".wav"
                 try FileManager.default.copyItem(at:source,to:root.appendingPathComponent(relative))
                 let (duration,peaks)=try inspectAudio(root.appendingPathComponent(relative))
-                var track=Track(name:names[role] ?? role,file:relative,role:role,duration:duration,offset:kind == "drumsep" ? (project.tracks.first(where:{$0.role=="drums"})?.offset ?? 0) : 0,peaks:peaks)
+                var track=Track(name:names[role] ?? role,file:relative,role:role,duration:duration,offset:sourceOffset,peaks:peaks)
                 if kind=="drumsep",let parent=project.tracks.first(where:{$0.role=="drums"}){track.gain=parent.gain;track.pan=parent.pan;track.muted=parent.muted}
                 if kind=="drumsep",let old=project.tracks.first(where:{$0.role==role}){track.id=old.id;track.gain=old.gain;track.pan=old.pan;track.muted=old.muted;track.solo=old.solo}
                 newTracks.append(track)

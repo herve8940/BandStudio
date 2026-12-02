@@ -315,7 +315,7 @@ class Api:
             for t in obj['tracks']:
                 source=Path(t['path']).resolve()
                 if not source.is_relative_to(result.parent.resolve()):raise ValueError(ui_text('Piste hors du dossier de traitement.', 'Track outside the processing folder.'))
-                target=self._root/'Audio'/(model.ident()+'.wav');shutil.copy2(source,target);tracks.append(model.track(target,self._root,names.get(t['role'],t['role']),t['role'],offset if kind=='drumsep' else 0))
+                target=self._root/'Audio'/(model.ident()+'.wav');shutil.copy2(source,target);tracks.append(model.track(target,self._root,names.get(t['role'],t['role']),t['role'],offset))
                 if kind=='drumsep':
                     parent=next(old for old in self._project['tracks'] if old['role']=='drums')
                     tracks[-1].update({k:parent[k] for k in ('gain','pan','muted')})

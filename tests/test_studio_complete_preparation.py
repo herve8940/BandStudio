@@ -175,3 +175,34 @@ def test_chart_in_another_key_requires_agreement_throughout_the_recording():
 def test_public_ratings_must_belong_to_the_song(name,value,count,expected):
     page='<script type="application/ld+json">'+json.dumps(dict(name=name,aggregateRating=dict(ratingValue=value,ratingCount=count)))+'</script>'
     assert bool(chord_choice.reputation(page,'Starlight'))==expected
+
+
+@pytest.mark.parametrize('offset', [2.75, -0.5])
+def test_separated_tracks_keep_the_source_position(tmp_path, monkeypatch, offset):
+    p = project(tmp_path)
+    p['tracks'][0]['offset'] = offset
+    p['sections'][-1]['end'] = min(p['sections'][-1]['end'], p['tracks'][0]['duration'] + offset)
+    api = Api(tmp_path / 'engine', tmp_path / 'library')
+    api._project, api._root = p, tmp_path
+    folder = tmp_path / 'job'
+    folder.mkdir()
+    target = folder / 'drums.wav'
+    shutil.copy2(tmp_path / 'Audio/source.wav', target)
+    result = dict(tracks=[dict(role='drums', path=str(target))])
+    monkeypatch.setattr(api, '_work', lambda *args, **kwargs: (folder / 'result.json', result))
+
+    try:
+        api._analysis('separate', {})
+        saved = model.load(tmp_path)
+        for role in ('source', 'drums'):
+            assert next(t for t in saved['tracks'] if t['role'] == role)['offset'] == offset
+
+        from musical_timing import count_plan
+        from services import arrangement_items
+        saved['settings'].update(exportGuides=False, exportCount=False)
+        items = list(arrangement_items({**saved, '_root': str(tmp_path)}, folder, count_plan(saved), 0))
+        assert {item['role'] for item in items} == {'source', 'drums'}
+        assert all(item['position'] == max(0, offset) for item in items)
+        assert all(item['skip'] == max(0, -offset) for item in items)
+    finally:
+        api._audio.close()
