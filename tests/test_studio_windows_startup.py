@@ -178,3 +178,84 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     script.write_text(js,encoding='utf-8')
     result=subprocess.run([node,str(script),str(adapter)],capture_output=True,text=True,timeout=10)
     assert result.returncode==0,result.stdout+result.stderr
+
+
+@pytest.fixture
+def windows_builder(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'tools'))
+    import package_studio_windows
+    return package_studio_windows
+
+
+def test_ffmpeg_checksum_503_recovers_and_archive_is_verified(windows_builder,tmp_path,monkeypatch):
+    import io
+    from urllib.error import HTTPError
+
+    builder=windows_builder
+    payload=b'archive bytes'
+    digest=hashlib.sha256(payload).hexdigest()
+    url='https://example.test/ffmpeg.zip'
+    calls=[];delays=[]
+    def fetch(request,*,timeout):
+        calls.append(request.full_url)
+        if len(calls)==1:
+            raise HTTPError(request.full_url,503,'Service Unavailable',{'Retry-After':'4'},None)
+        body=digest.upper().encode()+b'  ffmpeg.zip\n' if request.full_url.endswith('.sha256') else payload
+        response=io.BytesIO(body);response.headers={'Content-Length':str(len(body))}
+        return response
+    monkeypatch.setattr(builder.urllib.request,'urlopen',fetch)
+    monkeypatch.setattr(builder.time,'sleep',delays.append)
+    archive,expected=builder.download_ffmpeg(url,tmp_path)
+    assert archive.read_bytes()==payload and expected==digest
+    assert calls==[url+'.sha256',url+'.sha256',url] and delays==[4]
+    assert not list(tmp_path.glob('*.part'))
+
+
+@pytest.mark.parametrize('status,attempts',[(503,4),(403,1),(404,1)])
+def test_download_stops_and_keeps_existing_file(windows_builder,tmp_path,monkeypatch,status,attempts):
+    from urllib.error import HTTPError
+
+    builder=windows_builder
+    calls=[];delays=[]
+    target=tmp_path/'download'
+    target.write_bytes(b'old')
+    def fetch(request,*,timeout):
+        calls.append(request.full_url)
+        raise HTTPError(request.full_url,status,'failed',{},None)
+    monkeypatch.setattr(builder.urllib.request,'urlopen',fetch)
+    monkeypatch.setattr(builder.time,'sleep',delays.append)
+    with pytest.raises(HTTPError,match=str(status)):
+        builder.download('https://example.test/file',target)
+    assert len(calls)==attempts and len(delays)==attempts-1
+    assert target.read_bytes()==b'old' and not list(tmp_path.glob('*.part'))
+
+
+def test_download_discards_truncated_body_before_retry(windows_builder,tmp_path,monkeypatch):
+    import io
+
+    builder=windows_builder
+    target=tmp_path/'download';target.write_bytes(b'old')
+    responses=iter([b'pa',b'pass'])
+    def fetch(request,*,timeout):
+        assert target.read_bytes()==b'old'
+        assert not list(tmp_path.glob('*.part'))
+        response=io.BytesIO(next(responses));response.headers={'Content-Length':'4'}
+        return response
+    monkeypatch.setattr(builder.urllib.request,'urlopen',fetch)
+    monkeypatch.setattr(builder.time,'sleep',lambda delay:None)
+    builder.download('https://example.test/file',target)
+    assert target.read_bytes()==b'pass' and not list(tmp_path.glob('*.part'))
+
+
+@pytest.mark.parametrize('checksum,message',[(b'not a checksum','Invalid FFmpeg'),(b'0'*64,'failed SHA-256')])
+def test_bad_ffmpeg_archive_never_reaches_extraction(windows_builder,tmp_path,monkeypatch,checksum,message):
+    builder=windows_builder
+    calls=[]
+    def fetch(url,target):
+        calls.append(url)
+        target.write_bytes(checksum if url.endswith('.sha256') else b'corrupt')
+    monkeypatch.setattr(builder,'download',fetch)
+    with pytest.raises(ValueError,match=message):
+        builder.download_ffmpeg('https://example.test/ffmpeg.zip',tmp_path)
+    assert len(calls)==(1 if message.startswith('Invalid') else 2)
+    assert not (tmp_path/'ffmpeg.zip').exists()

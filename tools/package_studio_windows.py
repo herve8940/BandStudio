@@ -2,6 +2,7 @@
 """Build a relocatable Windows development archive from an explicit source allowlist."""
 import argparse
 import hashlib
+from http.client import IncompleteRead, RemoteDisconnected
 import json
 import importlib.metadata
 import os
@@ -9,6 +10,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -21,9 +25,65 @@ from chord_provider_defaults import write_catalog
 from studio_version import VERSION, build_info
 
 
-def download(url,target):
-    target.parent.mkdir(parents=True,exist_ok=True)
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'BandStudio-development-build'}),timeout=120) as response,target.open('wb') as f:shutil.copyfileobj(response,f)
+RETRY_HTTP = {408, 429, 500, 502, 503, 504}
+DOWNLOAD_BACKOFF = (2, 5, 15)
+
+
+def download(url, target):
+    """Retry transient network failures, never leave a partial destination."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    request = urllib.request.Request(url, headers={'User-Agent': 'BandStudio-development-build'})
+    for attempt in range(len(DOWNLOAD_BACKOFF) + 1):
+        temporary = None
+        retry_after = None
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                with tempfile.NamedTemporaryFile(dir=target.parent, prefix=target.name + '.', suffix='.part', delete=False) as f:
+                    temporary = Path(f.name)
+                    shutil.copyfileobj(response, f)
+                    size = response.headers.get('Content-Length')
+                    if size is not None and f.tell() != int(size):
+                        raise IncompleteRead(b'', max(0, int(size) - f.tell()))
+            temporary.replace(target)
+            return
+        except urllib.error.HTTPError as error:
+            retry_after = error.headers.get('Retry-After') if error.headers else None
+            error.close()
+            if error.code not in RETRY_HTTP or attempt == len(DOWNLOAD_BACKOFF):
+                raise
+            reason = f'HTTP {error.code}'
+        except (TimeoutError, ConnectionResetError, IncompleteRead, RemoteDisconnected) as error:
+            if attempt == len(DOWNLOAD_BACKOFF):
+                raise
+            reason = type(error).__name__
+        except urllib.error.URLError as error:
+            if not isinstance(error.reason, (TimeoutError, ConnectionResetError)) or attempt == len(DOWNLOAD_BACKOFF):
+                raise
+            reason = type(error.reason).__name__
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        delay = DOWNLOAD_BACKOFF[attempt]
+        if retry_after is not None and retry_after.isascii() and retry_after.isdecimal() and len(retry_after) <= 8:
+            delay = min(60, max(delay, int(retry_after)))
+        print(f'{url}: {reason}; retrying in {delay}s', file=sys.stderr, flush=True)
+        time.sleep(delay)
+
+
+def download_ffmpeg(url, cache):
+    checksum, archive = cache/'ffmpeg.sha256', cache/'ffmpeg.zip'
+    download(url + '.sha256', checksum)
+    fields = checksum.read_text(encoding='ascii').split()
+    if not fields or len(fields[0]) != 64 or any(c not in '0123456789abcdefABCDEF' for c in fields[0]):
+        raise ValueError('Invalid FFmpeg SHA-256 checksum')
+    expected = fields[0].lower()
+    download(url, archive)
+    with archive.open('rb') as binary:
+        actual = hashlib.file_digest(binary, 'sha256').hexdigest()
+    if actual != expected:
+        archive.unlink()
+        raise ValueError('FFmpeg archive failed SHA-256 verification')
+    return archive, expected
 
 
 def extract(zip_path,target):
@@ -90,8 +150,8 @@ def build(output):
     (engine/'tools').mkdir(exist_ok=True);shutil.copy2(uv,engine/'tools/uv.exe')
     download('https://raw.githubusercontent.com/astral-sh/uv/'+importlib.metadata.version('uv')+'/LICENSE-MIT',engine/'tools/uv-LICENSE-MIT')
     cache=output/'downloads';cache.mkdir(exist_ok=True)
-    ffmpeg_url='https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip';archive=cache/'ffmpeg.zip';download(ffmpeg_url,archive);checksum=cache/'ffmpeg.sha256';download(ffmpeg_url+'.sha256',checksum)
-    expected=checksum.read_text().split()[0];assert hashlib.sha256(archive.read_bytes()).hexdigest()==expected
+    ffmpeg_url='https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+    archive,expected=download_ffmpeg(ffmpeg_url,cache)
     unpack=cache/'ffmpeg';extract(archive,unpack);tools=engine/'import-tools';tools.mkdir()
     for name in ['ffmpeg.exe','ffprobe.exe']:shutil.copy2(next(unpack.rglob(name)),tools/name)
     ffroot=next(unpack.iterdir())
