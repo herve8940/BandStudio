@@ -12,9 +12,9 @@ import uuid
 
 import soundfile as sf
 
-from musical_timing import tempo_info
+from musical_timing import BeatClock, tempo_info
 from platform_tools import executable
-from services import atomic, export_reaper, reaper_filename, run
+from services import atomic, export_reaper, reaper_filename, render_export_metronome, run
 
 
 def media_file(root, relative):
@@ -41,6 +41,7 @@ def fingerprint(p):
     content = {k: p.get(k) for k in ('id', 'name', 'sections', 'cues', 'bpm', 'beats', 'settings',
                                     'lyrics', 'chords', 'drumHits', 'key', 'capo', 'notes', 'downbeats', 'gridLocked')}
     content['timingVersion']=1
+    if p.get('meterChanges'):content['meterChanges']=p['meterChanges']
     content['playback'] = playback(p)
     guide_mix = sorted((t['role'], bool(t.get('muted')), bool(t.get('solo'))) for t in p['tracks']
                        if t['role'].startswith('guide_') and (t.get('muted') or t.get('solo')))
@@ -83,11 +84,23 @@ def review(p):
     if any(not 0 <= c['time'] <= duration for c in p.get('cues', [])):
         raise ValueError(ui_text('Un repère dépasse la durée du morceau.', 'A marker is beyond the end of the song.'))
     if settings['exportGuides']:
-        for name in ('click', 'calls', 'cues', 'counts'):
+        guide_duration = BeatClock(p).basis['duration']
+        for name, label in (('click', ui_text('clic', 'click')),
+                            ('calls', ui_text('annonces', 'announcements')),
+                            ('cues', ui_text('repères', 'cues')),
+                            ('counts', ui_text('décomptes', 'count-ins'))):
             relative = p.get('guideFiles', {}).get(name)
             if not relative:
                 raise ValueError(ui_text('Actualise les guides avant de valider le morceau.', 'Refresh guides before approving the song.'))
-            media_file(root, relative)
+            file = media_file(root, relative)
+            issue = ui_text(f'Guide audio illisible ou incomplet ({label}). Actualise les guides avant l’export.',
+                            f'Unreadable or incomplete audio guide ({label}). Refresh the guides before exporting.')
+            try:
+                info = sf.info(file)
+            except (OSError, RuntimeError) as exc:
+                raise ValueError(issue) from exc
+            if info.frames <= 0 or abs(info.duration - guide_duration) > .05:
+                raise ValueError(issue)
     return dict(rate=rate, pitch=pitch, mode=mode, tracks=len(tracks), sections=len(p.get('sections', [])),
                 cues=len(p.get('cues', [])), duration=duration / rate, bpm=bpm * rate)
 
@@ -156,11 +169,16 @@ def transformed(p, folder, engine):
                  '-ar', '44100', '-ac', '2', '-c:a', 'pcm_f32le', str(target)])
         converted[key] = name
         return name
+    click_tracks = []
     for track in result['tracks']:
+        if rate != 1 and track['role'] == 'guide_click':
+            click_tracks.append(track)
+            continue
         track['file'] = audio(track['file'], track['role'].startswith('guide_'))
         track['duration'] = sf.info(folder / track['file']).duration
         track['offset'] /= rate
-    result['guideFiles'] = {key: audio(value, True) for key, value in p.get('guideFiles', {}).items()}
+    result['guideFiles'] = {key: audio(value, True) for key, value in p.get('guideFiles', {}).items()
+                            if key != 'click' or not click_tracks}
     for collection in ('sections', 'lyrics', 'chords'):
         for item in result.get(collection, []):
             item['start'] /= rate
@@ -179,7 +197,15 @@ def transformed(p, folder, engine):
     result['settings']['manualBPM'] *= rate
     if result['settings'].get('referenceBPM'):result['settings']['referenceBPM'] *= rate
     result['settings']['firstBeat'] /= rate
+    for change in result.get('meterChanges') or []:
+        change['time'] /= rate
     if result.get('sessionDuration'):result['sessionDuration']/=rate
+    if click_tracks:
+        name = str(uuid.uuid4()) + '.wav'
+        duration = render_export_metronome(BeatClock(result), result['settings']['subdivision'], folder / name)
+        for track in click_tracks:
+            track.update(file=name, offset=track['offset']/rate, duration=duration)
+        result['guideFiles']['click'] = name
     result.pop('timingGrid',None)
     result['key'] = transpose(result.get('key', ''), pitch)
     result['_root'] = str(folder)

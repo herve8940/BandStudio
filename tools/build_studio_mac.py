@@ -53,6 +53,7 @@ def prepare_runtime(source, engine):
     for name in ['reacue_structure.py', 'reacue_metal.py', 'reacue_performance.py','reacue_transcribe.py','reacue_words.py','reacue_chords.py','reacue_drums.py']:
         shutil.copy2(ROOT / name, engine / name)
     shutil.copy2(ROOT / 'desktop/studio/worker.py', engine / 'worker.py')
+    shutil.copy2(ROOT / 'desktop/studio/analysis_audio.py', engine / 'analysis_audio.py')
     shutil.copy2(ROOT / 'desktop/studio/services.py',engine/'services.py')
     shutil.copy2(ROOT / 'desktop/studio/compute.py',engine/'compute.py')
     shutil.copy2(ROOT / 'desktop/studio/catalog.py',engine/'catalog.py')
@@ -82,7 +83,7 @@ def build(source, prepare=False, arch=None):
             calibration=ROOT/'desktop/studio'/name
             if calibration.is_file():shutil.copy2(calibration,engine/calibration.name)
         (engine/'BandStudio_Remote.lua').unlink(missing_ok=True)
-        for name in ('ui_language.py','worker.py','analysis_progress.py','services.py','analysis_cache.py','rhythm_quality.py','rhythm_adapter.py','cue_corrector.py','cue_corrector_runtime.py','cue_corrector_bundle.py','chord_provider_defaults.py','cue_feedback.py','structure_review.py','structure_sources.py','song_memory.py','musical_patterns.py','chord_sources.py','lyrics_reference.py','lyrics_alignment.py','chord_alignment.py','chord_features.py','section_evidence.py','chart_sections.py','chord_choice.py','section_functions.py','musical_timing.py','section_grid_rollback.py','listening.py','diagnostics.py','compute.py','catalog.py','artwork.py','updater.py','preparation.py','batch_queue.py','batch_project.py','platform_tools.py','advanced.py','phone.py','creative.py'):
+        for name in ('ui_language.py','worker.py','analysis_progress.py','services.py','analysis_cache.py','analysis_audio.py','rhythm_quality.py','rhythm_adapter.py','cue_corrector.py','cue_corrector_runtime.py','cue_corrector_bundle.py','chord_provider_defaults.py','cue_feedback.py','structure_review.py','structure_sources.py','song_memory.py','musical_patterns.py','chord_sources.py','lyrics_reference.py','lyrics_alignment.py','chord_alignment.py','chord_features.py','section_evidence.py','chart_sections.py','chord_choice.py','section_functions.py','musical_timing.py','section_grid_rollback.py','listening.py','diagnostics.py','compute.py','catalog.py','artwork.py','updater.py','preparation.py','batch_queue.py','batch_project.py','platform_tools.py','advanced.py','phone.py','creative.py'):
             shutil.copy2(ROOT/'desktop/studio'/name,engine/name)
         for name in ('reacue_structure.py','reacue_transcribe.py','reacue_chords.py','reacue_drums.py'):
             shutil.copy2(ROOT/name,engine/name)

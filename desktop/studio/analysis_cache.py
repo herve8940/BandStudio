@@ -50,6 +50,8 @@ def model_signature(engine,kind):
         try:versions[name]=metadata.version(name)
         except metadata.PackageNotFoundError:pass
     signature=dict(files=stamps,code=digest(code),packages=versions)
+    if kind in ('grid', 'rhythm'):
+        signature['inputAudio'] = digest(code.with_name('analysis_audio.py'))
     if kind=='rhythm':
         # Calibration weights and bar voting change interpretation of raw logits.
         # Never reuse confidence from a different fitted model.

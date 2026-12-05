@@ -3,10 +3,10 @@ from __future__ import annotations
 from ui_language import ui_text, using_english
 from listening import included, guide_audible
 import bisect
+import errno
 import hashlib
 import json
 import math
-import mmap
 import os
 from pathlib import Path
 import re
@@ -81,6 +81,9 @@ def calibrate_grid(result):
     if result.get('learnedReviewRequired'):
         status = ui_text('Temps et mesures à vérifier à l’écoute · calage incertain', 'Check beats and bars by ear · uncertain timing')
         if proposal_applied:status=ui_text('Premier temps et mesure proposés par apprentissage · à vérifier à l’écoute', 'Suggested downbeat and meter from the learned model · check by ear')
+    if result.get('analysisChannel'):
+        channel = result['analysisChannel']
+        status += ' · ' + ui_text(f'analyse du canal {channel} : annulation stéréo', f'analysed channel {channel}: stereo cancellation')
     if result.get('tempoNote'):status += ' · ' + result['tempoNote']
     if beats and beats[0] > 2:status += (f' · grid from {beats[0]:.2f} s' if using_english() else f' · grille à partir de {beats[0]:.2f} s')
     return {**result, 'firstBeat': first, 'beatsPerBar': meter,
@@ -316,9 +319,106 @@ def announcement_text(item, language):
     return name
 
 
+def _space_error():
+    return ui_text('Espace disque insuffisant pour les guides audio. Libère de la place, puis réessaie.',
+                   'Not enough disk space for audio guides. Free some space and try again.')
+
+
+def _require_guide_space(folder, frames, tracks):
+    # Minimum WAV payload plus headers. Speech and scratch writes are checked
+    # separately by the OS, because another process can use the space meanwhile.
+    if shutil.disk_usage(folder).free < tracks * (frames * 8 + 4096):
+        raise OSError(errno.ENOSPC, _space_error(), str(folder))
+
+
+class _GuideTimeline:
+    """Bounded PCM scratch via ordinary I/O, so a failed write cannot SIGBUS."""
+    def __init__(self, stream, frames, rate):
+        self.stream, self.frames, self.rate = stream, frames, rate
+        self.stream.truncate(frames * 8)
+
+    def place(self, data, at):
+        import numpy as np
+        start = round(at * self.rate)
+        if start < 0:
+            data = data[-start:]
+            start = 0
+        count = min(len(data), self.frames - start)
+        if count <= 0:
+            return
+        self.stream.seek(start * 8)
+        block = bytearray(self.stream.read(count * 8))
+        pcm = np.frombuffer(block, dtype='float32').reshape(-1, 2)
+        pcm += data[:count]
+        self.stream.seek(start * 8)
+        self.stream.write(block)
+
+    def save(self, target):
+        import numpy as np
+        import soundfile as sf
+        self.stream.seek(0)
+        with sf.SoundFile(target, 'w', samplerate=self.rate, channels=2, subtype='FLOAT') as writer:
+            for start in range(0, self.frames, 65536):
+                count = min(65536, self.frames-start)
+                pcm = np.frombuffer(self.stream.read(count * 8), dtype='float32').reshape(-1, 2)
+                writer.write(np.clip(pcm, -1, 1))
+
+
 def guides(project_file,output,*,include_announcements=True):
-    with ExitStack() as scratch:
-        _render_guides(project_file, output, include_announcements, scratch)
+    try:
+        with ExitStack() as scratch:
+            _render_guides(project_file, output, include_announcements, scratch)
+    except OSError as exc:
+        if exc.errno in (errno.ENOSPC, getattr(errno, 'EDQUOT', -1)):
+            raise ValueError(_space_error()) from exc
+        raise
+
+
+def place_metronome(clock, subdivision, sr, place, *, progress=False):
+    """Render the same click from the clock, whether previewing or exporting."""
+    import numpy as np
+    beats = clock.beats
+    duration = clock.basis['duration']
+    if beats and subdivision > 1:
+        beats = (clock.at(clock.coordinate(beats[0]) - 1), *beats)
+    if progress:
+        from analysis_progress import phase_items
+        beats = phase_items(beats, 0, 5, ui_text("Création du click", 'Creating click'))
+    t = np.arange(int(sr * .035)) / sr
+    envelope = np.exp(-t * 130)
+    sounds = {
+        (main, accent): np.repeat((np.sin(2 * np.pi * (1760 if accent else 1100) * t)
+                                    * envelope * (.8 if main else .35))[:, None], 2, axis=1)
+        for main, accent in ((True, True), (True, False), (False, False))
+    }
+    for beat in beats:
+        index = round(clock.coordinate(beat))
+        span = clock.at(index + 1) - clock.at(index)
+        for sub in range(subdivision):
+            at = beat + sub * span / subdivision
+            if -1e-9 <= at < duration:
+                accented = sub == 0 and clock.bar_phase(beat)[0] == 0
+                place(sounds[sub == 0, accented], max(0., at))
+
+
+def render_export_metronome(clock, subdivision, target):
+    """Write from the final clock rather than time-stretching short transients."""
+    sr = 44100
+    frames = max(1, math.ceil(clock.basis['duration'] * sr))
+    try:
+        _require_guide_space(target.parent, frames, 1)
+        with tempfile.TemporaryFile(dir=target.parent) as scratch, \
+                tempfile.TemporaryDirectory(prefix='.click-', dir=target.parent) as pending:
+            timeline = _GuideTimeline(scratch, frames, sr)
+            place_metronome(clock, subdivision, sr, timeline.place)
+            wav = Path(pending) / target.name
+            timeline.save(wav)
+            wav.replace(target)
+    except OSError as exc:
+        if exc.errno in (errno.ENOSPC, getattr(errno, 'EDQUOT', -1)):
+            raise ValueError(_space_error()) from exc
+        raise
+    return frames / sr
 
 
 def _render_guides(project_file, output, include_announcements, scratch):
@@ -329,32 +429,14 @@ def _render_guides(project_file, output, include_announcements, scratch):
     root=Path(output).parent;cache=root/'voice';cache.mkdir(parents=True,exist_ok=True)
     clock,correction=prepare_clock(p)
     duration=clock.basis['duration'];beats=list(clock.beats);sr=44100
-    # Memory-mapped timelines avoid allocating two whole stereo songs in RAM.
-    shape=(max(1,math.ceil(duration*sr)),2)
+    frames=max(1,math.ceil(duration*sr))
+    _require_guide_space(root, frames, 4)
     def timeline():
         file = scratch.enter_context(tempfile.TemporaryFile(dir=root))
-        file.truncate(math.prod(shape) * np.dtype('float32').itemsize)
-        mapping = scratch.enter_context(mmap.mmap(file.fileno(), 0))
-        samples = np.ndarray(shape, dtype='float32', buffer=mapping)
-        samples.fill(0)
-        return samples
+        return _GuideTimeline(file, frames, sr)
 
     click, calls, cues, counts = (timeline() for _ in range(4))
-    def place(dest,data,at):
-        start=round(at*sr)
-        if start<0:data=data[-start:];start=0
-        n=min(len(data),len(dest)-start)
-        if n>0:dest[start:start+n]+=data[:n]
-    click_beats=([clock.at(clock.coordinate(beats[0])-1)]+beats if beats and s['subdivision']>1 else beats)
-    for beat in phase_items(click_beats,0,5,ui_text("Création du click", 'Creating click')):
-        index=round(clock.coordinate(beat));span=clock.at(index+1)-clock.at(index)
-        for sub in range(s['subdivision']):
-            at=beat+sub*span/s['subdivision']
-            if at < -1e-9 or at>=duration:continue
-            accented=sub==0 and clock.bar_phase(beat)[0]==0
-            n=int(sr*.035);t=np.arange(n)/sr
-            sound=np.sin(2*np.pi*(1760 if accented else 1100)*t)*np.exp(-t*130)*(0.8 if sub==0 else 0.35)
-            place(click,np.repeat(sound[:,None],2,axis=1),max(0.,at))
+    place_metronome(clock, s['subdivision'], sr, click.place, progress=True)
     file_map={};events=[];count_events=[];announcements=[]
     count_plans={item['id']:region_count_beats(item['start'],s['regionCountBeats'],beats)
                  for item in p.get('sections',[]) if item.get('announce') is not False}
@@ -379,7 +461,7 @@ def _render_guides(project_file, output, include_announcements, scratch):
     scheduled,warnings=plan_announcements(announcements,count_plans,beats,pulse_bpm(p),s)
     for event in scheduled:
         x,_=sf.read(event['file'],dtype='float32',always_2d=True)
-        place(calls if event['kind']=='section' else cues,x,event['time'])
+        (calls if event['kind']=='section' else cues).place(x,event['time'])
         events.append(event)
     words={'fr':['un','deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze'],
            'en':['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve']}
@@ -392,18 +474,22 @@ def _render_guides(project_file, output, include_announcements, scratch):
             count_events.append(dict(section=item['id'],target=item['start'],number=number,time=at,end=end))
             if s['countVoice']:
                 x,_=sf.read(file_map['number:'+str(number)],dtype='float32',always_2d=True)
-                place(counts,x[:max(0,int((end-at)*sr*.92))],at)
+                counts.place(x[:max(0,int((end-at)*sr*.92))],at)
             if s['countClick']:
                 # A pickup can start on any beat. Counting "one" must not
                 # introduce a competing bar accent over the main metronome.
                 accented=clock.bar_phase(at)[0]==0
                 t=np.arange(int(sr*.035))/sr;wave=.65*np.sin(2*np.pi*(1760 if accented else 1100)*t)*np.exp(-t*130)
-                place(counts,np.repeat(wave[:,None],2,axis=1),at)
-    for name,data in phase_items([('click',click),('calls',calls),('cues',cues),('counts',counts)],4,5,ui_text('Enregistrement des guides', 'Saving guides')):
-        path=root/(name+'.wav')
-        with sf.SoundFile(path,'w',samplerate=sr,channels=2,subtype='FLOAT') as writer:
-            for a in range(0,len(data),65536):writer.write(np.clip(data[a:a+65536],-1,1))
-        file_map[name]=str(path)
+                counts.place(np.repeat(wave[:,None],2,axis=1),at)
+    with tempfile.TemporaryDirectory(prefix='.guides-', dir=root) as pending:
+        staged = Path(pending)
+        for name,data in phase_items([('click',click),('calls',calls),('cues',cues),('counts',counts)],4,5,ui_text('Enregistrement des guides', 'Saving guides')):
+            data.save(staged/(name+'.wav'))
+        # No partial WAV is visible to the caller if a render runs out of space.
+        for name in ('click','calls','cues','counts'):
+            path=root/(name+'.wav')
+            (staged/path.name).replace(path)
+            file_map[name]=str(path)
     atomic(output,dict(files=file_map,events=events,countEvents=count_events,guideWarnings=warnings,
                        beats=beats,duration=duration,generatorVersion=8,timingGrid=clock.payload(),firstBeatCorrection=correction))
 
@@ -484,6 +570,11 @@ def arrangement_items(p, media, plan, preroll):
                            0, 0, length, s['callsGain'], s['callsPan'], not guide_audible(p,'guide_voice'))
 
 
+def _file_sha256(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
 def export_reaper(project_file,output,*,final_folder=None):
     p=json.loads(Path(project_file).read_text());root=Path(project_file).parent
     # Snapshots carry the real root explicitly; it is supplied by the native host.
@@ -505,6 +596,7 @@ def export_reaper(project_file,output,*,final_folder=None):
     for i,section in enumerate(p['sections'],1):
         lines += [f'  MARKER {i} {section["start"]+preroll:.9f} {quote(section["name"])} 1',f'  MARKER {i} {section["end"]+preroll:.9f} "" 1']
     for i,cue in enumerate(p['cues'],len(p['sections'])+1):lines.append(f'  MARKER {i} {cue["time"]+preroll:.9f} {quote(cue["name"])} 0')
+    roles = {}
     for item in arrangement_items(dict(p, _root=str(root)), media, plan, preroll):
         original = item['path']
         if 'id' in item:
@@ -517,6 +609,7 @@ def export_reaper(project_file,output,*,final_folder=None):
                     decode(original, dest, Path(__file__).resolve().parent)
         else:
             name = original.name
+        roles[name] = item['role']
         lines += ['  <TRACK','    NAME '+quote(item['name']),
                   f'    VOLPAN {item["gain"]:.8f} {item["pan"]:.8f}',f'    MUTESOLO {int(item["muted"])} 0 0',
                   '    <ITEM','      BEAT 0',f'      POSITION {item["position"]:.9f}',
@@ -540,7 +633,17 @@ def export_reaper(project_file,output,*,final_folder=None):
     clock=BeatClock(p)
     metadata.update(beats=list(clock.beats),bpm=p.get('bpm',0),timingVersion=1)
     metadata['settings']={**s,'firstBeat':clock.at(0)}
-    metadata.update(exportPreroll=preroll,rppSHA256=hashlib.sha256(rpp.read_bytes()).hexdigest(),trackRoles={str(uuid.uuid5(uuid.NAMESPACE_OID,t['id']))+'.wav':t['role'] for t in p['tracks']})
+    metadata.update(exportPreroll=preroll, rppSHA256=_file_sha256(rpp), trackRoles=roles)
+    # REAPER rewrites the RPP even for simple edits. Keep independently verifiable
+    # identities for generated guides without trusting obsolete song timing.
+    metadata['guideMedia'] = {name: _file_sha256(media / name) for name, role in roles.items()
+                              if role.startswith('guide_')}
+    if p.get('meterChanges'):
+        metadata['meterChanges'] = p['meterChanges']
+        metadata['meterTempoIdentity'] = _tempo_identity(read_rpp(rpp))
+        metadata['meterTempoProject'] = filename
+        metadata['preRollBeats'] = [event['time'] for event in plan['events']
+                                    if s['exportCount'] and event['time'] < preroll - 1e-8]
     atomic(target/'bandstudio-project.json',metadata)
     atomic(output,dict(path=str(rpp),folder=str(target),preroll=preroll))
 
@@ -604,15 +707,50 @@ def read_rpp(path):
     return root
 
 
+def _tempo_identity(tree):
+    """Recognize the same timing after REAPER rewrites its textual RPP format."""
+    def field(rows, key):
+        return next((row[1:] for row in rows if row[0] == key), [])
+    tempo = field(tree['lines'], 'TEMPO')
+    env = [c for c in tree['children'] if c['kind'] == 'TEMPOENVEX']
+    if len(tempo) < 3 or len(env) != 1:
+        return None
+    try:
+        # REAPER appends zero/default fields on save. Compare the time map itself,
+        # including the square/linear shape, time signatures and partial-bar flags.
+        rows = env[0]['lines']
+        clock = [[round(float(tempo[0]), 8), int(tempo[1]), int(tempo[2])],
+                 field(rows, 'ACT')[:2], field(rows, 'DEFSHAPE')[:3]]
+        for row in rows:
+            if row[0] != 'PT':
+                continue
+            values = [*row[1:], '0', '0', '0', '0']
+            clock.append([round(float(values[0]), 8), round(float(values[1]), 8),
+                          int(values[2]), int(values[3]), float(values[4]), int(values[5])])
+        return clock
+    except (ValueError, IndexError, OverflowError):
+        return None
+
+
 def import_reaper(path,output,engine,snapshot):
     import numpy as np
     import soundfile as sf
     source=Path(path).resolve();tree=read_rpp(source);folder=Path(output).parent/'Imported.bandstudio';media=folder/'Audio';media.mkdir(parents=True,exist_ok=True)
-    roles_by_file={}
     metadata=source.parent/'bandstudio-project.json'
-    if metadata.is_file():
-        saved=json.loads(metadata.read_text())
-        if saved.get('rppSHA256')==hashlib.sha256(source.read_bytes()).hexdigest():roles_by_file=saved.get('trackRoles',{})
+    has_metadata = metadata.is_file()
+    saved = {}
+    if has_metadata:
+        try:
+            candidate = json.loads(metadata.read_text(encoding='utf-8'))
+            if isinstance(candidate, dict):
+                saved = candidate
+        except (OSError, ValueError):
+            pass
+    same_export = saved.get('rppSHA256') == _file_sha256(source) if saved.get('rppSHA256') else False
+    roles_by_file = saved.get('trackRoles') if isinstance(saved.get('trackRoles'), dict) else {}
+    guide_media = saved.get('guideMedia') if isinstance(saved.get('guideMedia'), dict) else None
+    original_media = (source.parent/'Audio').resolve()
+    verified_guides = {}
     p=json.loads(Path(snapshot).read_text());settings=import_settings(p['settings']);settings['countBars']=0
     p=dict(version=1,id=str(uuid.uuid4()),name=source.stem,tracks=[],sections=[],cues=[],bpm=120,beats=[],notes='',settings=settings,guideFiles={},guideKey='',lyrics=[],chords=[],drumHits=[],key='',sourceURL='')
     warnings=[]
@@ -625,10 +763,9 @@ def import_reaper(path,output,engine,snapshot):
     compound=int(num(tempo,2,4))==8 and int(num(tempo,1,4)) in (6,9,12)
     settings['pulseUnit']='dottedQuarter' if compound else 'quarter'
     if compound:settings['beatsPerBar']=int(num(tempo,1,4))//3;p['bpm']/=1.5
-    guide_names={'click','voice','cues','métronome','appels de régions','décompte des régions','décompte','annonce de départ'}
+    legacy_generated = {'count-in.wav', 'initial-call.wav'}
     for track in [c for c in tree['children'] if c['kind']=='TRACK']:
         name=' '.join(field(track,'NAME',[ui_text('Piste', 'Track')]))
-        if name.lower().strip() in guide_names:continue # Rebuilt from the editable imported regions.
         if any(c['kind']=='FXCHAIN' for c in track['children']):warnings.append(ui_text('Les effets REAPER restent dans le RPP et ne sont pas reproduits ici.', 'REAPER effects remain in the RPP. This player does not reproduce them.'))
         vp=field(track,'VOLPAN',['1','0']);ms=field(track,'MUTESOLO',['0','0']);items=[c for c in track['children'] if c['kind']=='ITEM']
         for index,item in enumerate(items):
@@ -637,6 +774,18 @@ def import_reaper(path,output,engine,snapshot):
             if not filename:
                 warnings.append(ui_text('Une source MIDI, générée ou composée a été ignorée.', 'Skipped a MIDI, generated or composite source.'));continue
             audio=Path(filename[0]);audio=audio if audio.is_absolute() else source.parent/audio
+            audio=audio.resolve()
+            exported_media = audio.parent == original_media
+            role_hint = roles_by_file.get(audio.name) if exported_media and same_export else None
+            if guide_media is None and isinstance(role_hint, str) and role_hint.startswith('guide_'):
+                continue
+            if exported_media and same_export and guide_media is None and audio.name in legacy_generated:
+                continue  # Older exports did not list the generated count/start media.
+            if exported_media and guide_media is not None and audio.name in guide_media and audio.is_file():
+                if audio not in verified_guides:
+                    verified_guides[audio] = _file_sha256(audio) == guide_media[audio.name]
+                if verified_guides[audio]:
+                    continue  # Verified generated guide, even after renaming the REAPER track.
             if not audio.is_file():raise FileNotFoundError(ui_text('Média REAPER introuvable : ', 'REAPER media not found: ')+str(audio))
             length=num(field(item,'LENGTH',['0']),0);offset=num(field(item,'POSITION',['0']),0);skip=max(0,num(field(item,'SOFFS',['0']),0))
             if length<=0 or length>43200 or offset<0:raise ValueError(ui_text('Durée ou position non prise en charge dans le projet REAPER.', 'Unsupported duration or position in the REAPER project.'))
@@ -659,7 +808,7 @@ def import_reaper(path,output,engine,snapshot):
             role='other';lower=name.lower()
             for candidate,words in [('source',['original','source']),('drums',['drum','batterie']),('bass',['bass','basse']),('vocals',['vocal','chant']),('guitar',['guitar','guitare']),('piano',['piano','clavier']),('take',['prise'])]:
                 if any(w in lower for w in words):role=candidate;break
-            restored_role=roles_by_file.get(Path(filename[0]).name)
+            restored_role=role_hint
             if restored_role in ('source','drums','drum_kick','drum_snare','drum_toms','drum_cymbals','vocal_lead','vocal_backing','bass','vocals','guitar','piano','other','take'):role=restored_role
             itemvp=field(item,'VOLPAN',['1','0']);gain=max(0,min(2,num(vp,0,1)*num(itemvp,0,1)));pan=max(-1,min(1,num(vp,1)+num(itemvp,1)))
             p['tracks'].append(dict(id=ident,name=name+(f' · {index+1}' if len(items)>1 else ''),file='Audio/'+target.name,role=role,duration=info.duration,offset=offset,gain=gain,pan=pan,muted=num(ms,0)!=0 or num(field(item,'MUTE',['0']),0)!=0,solo=num(ms,1)!=0,peaks=peaks.tolist()))
@@ -687,10 +836,8 @@ def import_reaper(path,output,engine,snapshot):
     for i,(start,bpm) in enumerate(points):
         end=points[i+1][0] if i+1<len(points) else duration
         p['beats'] += [start+j*60/bpm for j in range(math.ceil((end-start)*bpm/60)) if start+j*60/bpm<end-1e-6]
-    metadata=source.parent/'bandstudio-project.json'
-    if metadata.is_file():
-        saved=json.loads(metadata.read_text())
-        if saved.get('rppSHA256')==hashlib.sha256(source.read_bytes()).hexdigest():
+    if has_metadata:
+        if same_export:
             shift=saved.get('exportPreroll',0)
             if isinstance(saved.get('name'),str) and saved['name'].strip():p['name']=saved['name']
             for kind in ['lyrics','chords']:
@@ -709,5 +856,23 @@ def import_reaper(path,output,engine,snapshot):
                 p['beats']=[t+shift for t in saved.get('beats') or []]
                 p['bpm']=saved.get('bpm',p['bpm'])
         else:warnings.append(ui_text('Le RPP a été modifié : les anciennes annotations de paroles et d’accords doivent être resynchronisées.', 'The RPP has changed. Resync the old lyrics and chord annotations.'))
+    if saved.get('meterChanges') and (same_export or
+            (saved.get('meterTempoIdentity') is not None and
+             saved.get('meterTempoProject') == source.name and
+             saved['meterTempoIdentity'] == _tempo_identity(tree))):
+        # A marker or track rename does not invalidate the unaffected time map.
+        # A changed tempo point does: never reapply the previous rhythm on top.
+        shift=saved.get('exportPreroll',0)
+        p['meterChanges']=[{**m,'time':m['time']+shift} for m in saved['meterChanges']
+                           if 0 <= m['time']+shift <= duration+.001]
+        p['beats']=[b for b in [*(saved.get('preRollBeats') or []),
+                                  *(t+shift for t in saved.get('beats') or [])] if 0 <= b < duration]
+        p['downbeats']=[b+shift for b in saved.get('downbeats') or [] if 0 <= b+shift < duration]
+        p['bpm']=saved.get('bpm',p['bpm'])
+        p['gridLocked']=saved.get('gridLocked',True)
+        saved_settings=saved.get('settings') or {}
+        rhythm=('gridMode','manualBPM','beatsPerBar','pulseUnit','referenceBPM')
+        p['settings'].update({k:saved_settings[k] for k in rhythm if k in saved_settings})
+        p['settings']['firstBeat']=saved_settings.get('firstBeat',0)+shift
     p['notes']=ui_text('Import audio du projet REAPER. Les régions et repères gardent leurs temps d’origine.\n', 'Audio imported from the REAPER project. Regions and markers keep their original times.\n')+'\n'.join(dict.fromkeys(warnings))
     atomic(folder/'project.json',p);atomic(output,dict(project=str(folder),warnings=list(dict.fromkeys(warnings))))

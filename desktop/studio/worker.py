@@ -61,7 +61,12 @@ def grid(audio):
     emit(progress=0,progressLabel=ui_text('Lecture audio · étape 1 sur 3', 'Reading audio · step 1 of 3'),progressBasis='steps',indeterminate=True)
     import numpy as np
     import librosa
-    y, sr = librosa.load(audio, sr=22050, mono=True)
+    from analysis_audio import analysis_mono
+    channels, source_rate = librosa.load(audio, sr=None, mono=False)
+    y, mono_channel = analysis_mono(np.atleast_2d(channels).T)
+    sr = 22050
+    if source_rate != sr:
+        y = librosa.resample(y, orig_sr=source_rate, target_sr=sr)
     duration = len(y) / sr
     if duration < 1 or np.max(np.abs(y), initial=0) < 1e-7:
         return dict(duration=duration, bpm=0, beats=[], downbeats=[], cues=[])
@@ -71,15 +76,24 @@ def grid(audio):
     emit(progress=200/3,progressLabel=ui_text('Calage des temps · étape 3 sur 3', 'Aligning beats · step 3 of 3'),indeterminate=True)
     tempo, frames = librosa.beat.beat_track(onset_envelope=onset, sr=sr, hop_length=256)
     beats = librosa.frames_to_time(frames, sr=sr, hop_length=256).tolist()
-    return dict(duration=duration, bpm=float(np.asarray(tempo).reshape(-1)[0]),
-                beats=beats, downbeats=[], cues=[], gridStatus='estimated')
+    result = dict(duration=duration, bpm=float(np.asarray(tempo).reshape(-1)[0]),
+                  beats=beats, downbeats=[], cues=[], gridStatus='estimated')
+    if mono_channel is not None:
+        result['analysisChannel'] = mono_channel + 1
+    return result
 
 
 def separate(audio, output, model, engine, quality='standard'):
     from analysis_progress import emit, PassProgress
+    import soundfile as sf
+    from analysis_audio import separation_cancellation
+    source, sr = sf.read(audio, dtype='float32', always_2d=True)
+    if separation_cancellation(source):
+        raise ValueError(ui_text(
+            'Les canaux stéréo s’annulent en mono. Séparation arrêtée : la piste originale est conservée.',
+            'Stereo channels cancel in mono. Separation stopped; the original track is kept.'))
     import demucs.apply as demucs_apply
     emit(progressLabel=ui_text('Chargement des modèles…', 'Loading models…'), indeterminate=True)
-    import soundfile as sf
     import torch
     from demucs.apply import apply_model
     from demucs.pretrained import get_model
@@ -96,8 +110,8 @@ def separate(audio, output, model, engine, quality='standard'):
     else:
         net=get_model(model)
     # Keep the complete song and output on the CPU; model chunks can use CUDA or Metal.
-    x, sr = sf.read(audio, dtype='float32', always_2d=True)
-    x = convert_audio(torch.from_numpy(x.T), sr, net.samplerate, net.audio_channels)
+    x = convert_audio(torch.from_numpy(source.T), sr, net.samplerate, net.audio_channels)
+    del source
     ref = x.mean(0)
     mean, std = ref.mean(), ref.std()
     if not torch.isfinite(std) or std < 1e-8:

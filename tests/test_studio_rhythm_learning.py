@@ -67,12 +67,15 @@ def test_split_assignment_precedes_complexity_selection(tmp_path):
 def test_calibration_change_invalidates_cached_confidence(tmp_path,monkeypatch):
     import analysis_cache
     monkeypatch.setattr(analysis_cache,'__file__',str(tmp_path/'analysis_cache.py'))
-    for name in ('advanced.py','services.py','rhythm_quality.py'):(tmp_path/name).write_text('# implementation')
+    for name in ('advanced.py','analysis_audio.py','services.py','rhythm_quality.py'):(tmp_path/name).write_text('# implementation')
     engine=tmp_path/'engine';(engine/'rhythm').mkdir(parents=True);(engine/'rhythm/final0.ckpt').write_bytes(b'weights')
     path=tmp_path/'rhythm-quality.json';path.write_text('{"threshold":0.3}')
     before=analysis_cache.model_signature(engine,'rhythm')
     path.write_text('{"threshold":0.4}')
-    assert analysis_cache.model_signature(engine,'rhythm')!=before
+    calibrated=analysis_cache.model_signature(engine,'rhythm')
+    assert calibrated!=before
+    (tmp_path/'analysis_audio.py').write_text('# revised stereo analysis')
+    assert analysis_cache.model_signature(engine,'rhythm')!=calibrated
 
 
 def test_update_packages_allow_only_the_named_calibration_data():

@@ -326,3 +326,164 @@ def test_voice_keeps_quiet_initial_syllable_and_tail(tmp_path,monkeypatch):
     # Both low-level phonemes survive, instead of beginning on the loud vowel.
     assert .005<np.max(abs(data[round(.04*sr):round(.07*sr),0]))<.01
     assert .005<np.max(abs(data[round(.40*sr):round(.43*sr),0]))<.01
+
+
+def import_roundtrip(snapshot, rpp, output):
+    services.import_reaper(rpp, output, ENGINE, snapshot)
+    return json.loads((Path(json.loads(output.read_text())['project'])/'project.json').read_text())
+
+
+@pytest.mark.parametrize('language', ['fr', 'en'])
+@pytest.mark.parametrize('edited', [False, True])
+def test_roundtrip_excludes_generated_guides_but_keeps_music_named_click(tmp_path, monkeypatch, language, edited):
+    monkeypatch.setenv('BANDSTUDIO_UI_LANGUAGE', language)
+    p=project(tmp_path)
+    p['tracks'].append({**p['tracks'][0],'id':'percussion-click','name':'Click','role':'other'})
+    generate(p,tmp_path,monkeypatch)
+    labels = {
+        'fr': ('Métronome','Appels de régions','Cues','Décompte des régions'),
+        'en': ('Metronome','Region announcements','Cues','Region count-in'),
+    }[language]
+    for track,label in zip(p['tracks'][2:],labels):
+        track['name']=label
+    p['lyrics']=[dict(id='text',start=2,end=3,text='Montée',manual=True)]
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    services.export_reaper(snapshot,tmp_path/'export.json')
+    rpp=Path(json.loads((tmp_path/'export.json').read_text())['path'])
+    if edited:
+        data=rpp.read_text().replace('NAME "'+labels[0]+'"','NAME "Renommé dans REAPER"')
+        data=data.replace('"Refrain"','"Refrain revu"')
+        rpp.write_text(data)
+    before=rpp.read_bytes()
+    restored=import_roundtrip(snapshot,rpp,tmp_path/'import/result.json')
+    assert [t['name'] for t in restored['tracks']]==["Original 'test'",'Click']
+    assert bool(restored['lyrics'])== (not edited)
+    assert [r['name'] for r in restored['sections']]==['Intro','Refrain revu' if edited else 'Refrain']
+    assert rpp.read_bytes()==before
+
+
+@pytest.mark.parametrize('count', [False, True])
+def test_roundtrip_restores_manual_meter_edit_and_its_click_accents(tmp_path, monkeypatch, count):
+    from musical_timing import BeatClock
+    p=project(tmp_path)
+    p.update(beats=[i*.5 for i in range(24)],gridLocked=True,bpm=120,meterChanges=[dict(time=6.,meter=3)])
+    p['settings'].update(gridMode='detected',exportCount=count,countVoice=False,subdivision=1)
+    generate(p,tmp_path,monkeypatch)
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    services.export_reaper(snapshot,tmp_path/'export.json')
+    data=json.loads((tmp_path/'export.json').read_text());shift=data['preroll'];rpp=Path(data['path'])
+    imported=import_roundtrip(snapshot,rpp,tmp_path/'import/result.json')
+    assert imported['meterChanges']==[dict(time=6+shift,meter=3)]
+    before=BeatClock(p);after=BeatClock(imported)
+    assert after.beats[0]==0.
+    assert after.beats[-1]==pytest.approx(11.5+shift)
+    assert len(after.beats)==len(before.beats)+round(shift/.5)
+    assert all(after.bar_phase(t+shift)==before.bar_phase(t) for t in before.beats)
+    guides_out=tmp_path/'regenerated';guides_out.mkdir()
+    imported_save=guides_out/'project.json';imported_save.write_text(json.dumps(imported))
+    services.guides(imported_save,guides_out/'guides.json',include_announcements=False)
+    y,sr=sf.read(guides_out/'click.wav')
+    assert np.max(np.abs(y[:sr//40,0]))>.3
+    for time in (6.,7.5,9.,10.5):
+        start=round((time+shift)*sr)
+        chunk=y[start:start+int(sr*.035),0]
+        t=np.arange(len(chunk))/sr
+        np.testing.assert_allclose(chunk,.8*np.sin(2*np.pi*1760*t)*np.exp(-130*t),atol=1e-7)
+
+
+def test_same_export_with_replaced_click_wav_keeps_the_replacement(tmp_path, monkeypatch):
+    p=project(tmp_path);generate(p,tmp_path,monkeypatch)
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    services.export_reaper(snapshot,tmp_path/'export.json')
+    rpp=Path(json.loads((tmp_path/'export.json').read_text())['path'])
+    meta=json.loads((rpp.parent/'bandstudio-project.json').read_text())
+    name=next(k for k,v in meta['trackRoles'].items() if v=='guide_click')
+    replacement=(.1*np.sin(np.arange(12*44100)*2*np.pi*784/44100)).astype('float32')
+    sf.write(rpp.parent/'Audio'/name,replacement,44100,subtype='FLOAT')
+    resto=import_roundtrip(snapshot,rpp,tmp_path/'import/result.json')
+    changed=next(t for t in resto['tracks'] if t['name']=='click')
+    pcm,sr=sf.read(tmp_path/'import/Imported.bandstudio'/changed['file'])
+    window=pcm[5*sr:6*sr,0]
+    assert np.argmax(abs(np.fft.rfft(window)))==784
+
+
+def test_external_project_keeps_musical_tracks_named_cues_or_click(tmp_path):
+    p=project(tmp_path)
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    rpp=tmp_path/'external.rpp'
+    rpp.write_text('<REAPER_PROJECT 0.1 7.0 1\n' + ''.join(
+        f' <TRACK\n NAME "{name}"\n <ITEM\n LENGTH 1\n <SOURCE WAVE\n FILE "Audio/source.wav"\n >\n >\n >\n'
+        for name in ('Cues','Click')) + '>\n')
+    imported=import_roundtrip(snapshot,rpp,tmp_path/'import/result.json')
+    assert [t['name'] for t in imported['tracks']]==['Cues','Click']
+
+
+def test_roundtrip_does_not_restore_stale_meter_after_reaper_tempo_change(tmp_path, monkeypatch):
+    p=project(tmp_path)
+    p.update(beats=[i*.5 for i in range(24)],gridLocked=True,bpm=120,meterChanges=[dict(time=6.,meter=3)])
+    p['settings'].update(gridMode='detected',exportCount=False,countVoice=False)
+    generate(p,tmp_path,monkeypatch)
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    services.export_reaper(snapshot,tmp_path/'export.json')
+    rpp=Path(json.loads((tmp_path/'export.json').read_text())['path'])
+    data=rpp.read_text();updated=data.replace('PT 6.000000000000 120.000000000000','PT 6.000000000000 100.000000000000')
+    assert data!=updated
+    rpp.write_text(updated)
+    restored=import_roundtrip(snapshot,rpp,tmp_path/'import/result.json')
+    assert not restored.get('meterChanges')
+    assert any(abs(b-6.6)<1e-6 for b in restored['beats'])
+
+
+def test_low_disk_guides_fail_before_writing_without_losing_previous_output(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    p=project(tmp_path)
+    p['settings']['countVoice']=False
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    output=tmp_path/'guide.json';output.write_bytes(b'old manifest')
+    existing=tmp_path/'click.wav';existing.write_bytes(b'previous guide')
+    monkeypatch.setattr(services.shutil,'disk_usage',lambda folder:SimpleNamespace(free=1))
+    with pytest.raises(ValueError,match='Espace disque|disk space'):
+        services.guides(snapshot,output,include_announcements=False)
+    assert output.read_bytes()==b'old manifest'
+    assert existing.read_bytes()==b'previous guide'
+    assert not list(tmp_path.glob('.guides-*'))
+
+
+def test_disk_fills_after_first_guide_and_keeps_old_generation(tmp_path, monkeypatch):
+    import errno
+    p=project(tmp_path);p['settings']['countVoice']=False
+    snapshot=tmp_path/'snapshot.json';snapshot.write_text(json.dumps(p))
+    output=tmp_path/'guide.json'
+    services.guides(snapshot,output,include_announcements=False)
+    previous={f.name:f.read_bytes() for f in [output,*tmp_path.glob('*.wav')]}
+    original=services._GuideTimeline.save
+    written=[]
+    def disk_fills(self, path):
+        written.append(path.name)
+        if path.name=='calls.wav':
+            path.write_bytes(b'partial')
+            raise OSError(errno.ENOSPC,'simulated late write failure')
+        original(self,path)
+    monkeypatch.setattr(services._GuideTimeline,'save',disk_fills)
+    p['settings']['firstBeat']=.125
+    snapshot.write_text(json.dumps(p))
+    with pytest.raises(ValueError,match='Espace disque|disk space'):
+        services.guides(snapshot,output,include_announcements=False)
+    assert written==['click.wav','calls.wav']
+    assert all((tmp_path/f).read_bytes()==value for f,value in previous.items())
+    assert not list(tmp_path.glob('.guides-*'))
+
+
+def test_export_click_disk_failure_never_publishes_replacement(tmp_path, monkeypatch):
+    import errno
+    from musical_timing import BeatClock
+    p=project(tmp_path);target=tmp_path/'click.wav'
+    target.write_bytes(b'valid previous file')
+    def fail(self,path):
+        path.write_bytes(b'partial')
+        raise OSError(errno.ENOSPC,'simulated disk full')
+    monkeypatch.setattr(services._GuideTimeline,'save',fail)
+    with pytest.raises(ValueError,match='Espace disque|disk space'):
+        services.render_export_metronome(BeatClock(p),1,target)
+    assert target.read_bytes()==b'valid previous file'
+    assert not list(tmp_path.glob('.click-*'))

@@ -348,23 +348,29 @@ def smart_grid(audio, engine, notify=lambda info: None, project=None, *, reanaly
     if sf.info(audio).duration > 1800:
         raise ValueError(ui_text('L’analyse rythmique avancée accepte un morceau de 30 minutes maximum.', 'Advanced rhythm analysis supports songs up to 30 minutes.'))
     signal, sr = sf.read(audio, dtype='float32', always_2d=True)
+    from analysis_audio import analysis_mono
+    mono, mono_channel = analysis_mono(signal)
+    duration = len(signal) / sr
+    del signal
     from compute import run
     def inference(info):
         predictor = Audio2Frames(checkpoint_path=str(checkpoint), device=info['device'])
         from analysis_progress import track_beat_chunks
         import beat_this.inference as beat_inference
         with torch.inference_mode(), track_beat_chunks(beat_inference):
-            beats, downbeats = predictor(signal.mean(axis=1), sr)
+            beats, downbeats = predictor(mono, sr)
             return beats.cpu().numpy(), downbeats.cpu().numpy()
     (beats, downbeats), _ = run(torch,'smartgrid',inference,notify=notify)
-    result=grid_from_frames(beats, downbeats, len(signal) / sr)
+    result=grid_from_frames(beats, downbeats, duration)
+    if mono_channel is not None:
+        result['analysisChannel'] = mono_channel + 1
     if cache:
         # Preserve model evidence for diagnosis without keeping audio in memory.
         import tempfile
         import numpy as np
         with tempfile.TemporaryDirectory() as folder:
             evidence=Path(folder)/'rhythm.npz'
-            np.savez_compressed(evidence,beat=beats,downbeat=downbeats,fps=50,duration=len(signal)/sr)
+            np.savez_compressed(evidence,beat=beats,downbeat=downbeats,fps=50,duration=duration)
             cache.store(result,evidence)
     return {**result,'cacheHit':False}
 

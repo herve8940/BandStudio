@@ -247,3 +247,140 @@ def test_deep_library_uses_compact_folder_and_budgets_the_final_rpp_path():
         assert rpp.is_file() and rpp.parent.parent==library/'Exports' and rpp.parent.name.startswith('R-')
         assert all(len(str(f).encode('utf-16-le'))//2<=240 for f in rpp.parent.rglob('*'))
         assert not list(rpp.parent.parent.glob('.export-*'))
+
+
+def rendered_click(result):
+    rpp = Path(result['path'])
+    tree = read_rpp(rpp)
+    track = next(t for t in tree['children'] if t['kind'] == 'TRACK' and field(t, 'NAME')[0] == 'click')
+    item = track['children'][0]
+    wav = rpp.parent / field(item['children'][0], 'FILE')[0]
+    pcm, sr = sf.read(wav, dtype='float32', always_2d=True)
+    return tree, item, wav, pcm[:, 0], sr
+
+
+@pytest.mark.parametrize('rate', [.75, .9, 1.2, 1.5])
+def test_export_click_pulses_use_final_reaper_clock(tmp_path, monkeypatch, rate):
+    p = project(tmp_path)
+    p['settings'].update(subdivision=2, exportCount=False)
+    generate(p, tmp_path, monkeypatch)
+    original = (tmp_path / 'Audio/source.wav').read_bytes()
+    guide = tmp_path / p['guideFiles']['click']
+    original_click = guide.read_bytes()
+    p['_rate'] = rate
+    snapshot = approve(p, tmp_path)
+    out = tmp_path / 'result.json'
+    preparation.export_validated(snapshot, out, ENGINE)
+    tree, track, wav, pcm, sr = rendered_click(json.loads(out.read_text()))
+    onset = np.flatnonzero((np.abs(pcm[1:]) > .02) & (np.abs(pcm[:-1]) <= .02)) + 1
+    onset = onset[np.r_[True, np.diff(onset) > sr*.05]]
+    expected = np.round(np.arange(48) * .25 / rate * sr).astype(int) + 1
+    np.testing.assert_array_equal(onset, expected)
+    assert np.abs(pcm[-1]) == 0
+    assert float(field(tree, 'TEMPO')[0]) == pytest.approx(120*rate)
+    assert field(track, 'POSITION') == ['0.000000000']
+    assert (tmp_path / 'Audio/source.wav').read_bytes() == original
+    assert guide.read_bytes() == original_click
+
+
+def test_export_click_meter_edit_moves_on_speed_change(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    p.update(_rate=.75, bpm=120, beats=[i*.5 for i in range(24)], gridLocked=True,
+             meterChanges=[dict(time=6., meter=3)])
+    p['settings'].update(gridMode='detected', subdivision=1, exportCount=False)
+    generate(p, tmp_path, monkeypatch)
+    snapshot = approve(p, tmp_path)
+    out = tmp_path / 'result.json'
+    preparation.export_validated(snapshot, out, ENGINE)
+    tree, item, wav, pcm, sr = rendered_click(json.loads(out.read_text()))
+    envelope = next(c for c in tree['children'] if c['kind'] == 'TEMPOENVEX')
+    changes = [r for r in envelope['lines'] if r[0] == 'PT' and len(r) > 4 and int(r[4]) % 65536 == 3]
+    assert [float(r[1]) for r in changes] == [8.]
+    start = round(10*sr) # The next first beat of the three-beat measure.
+    block = pcm[start:start+int(.035*sr)]
+    expected = np.sin(2*np.pi*1760*np.arange(len(block))/sr)*np.exp(-np.arange(len(block))/sr*130)*.8
+    np.testing.assert_allclose(block, expected, atol=1e-7)
+    p['meterChanges'][0]['time'] = 7.
+    atomic(snapshot, p)
+    with pytest.raises(ValueError, match='changé'):
+        preparation.export_validated(snapshot, tmp_path/'old-approval.json', ENGINE)
+
+
+def test_speed_export_keeps_single_click_at_pickup_handoff(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    p['_rate'] = .75
+    p['settings'].update(subdivision=1, firstBeat=.25, countVoice=False)
+    generate(p, tmp_path, monkeypatch)
+    snapshot = approve(p, tmp_path)
+    out = tmp_path / 'result.json'
+    preparation.export_validated(snapshot, out, ENGINE)
+    result = json.loads(out.read_text())
+    tree, click, wav, pcm, sr = rendered_click(result)
+    handoff = float(field(click, 'POSITION')[0])
+    offset = float(field(click, 'SOFFS')[0])
+    pickup = float(field(next(t for t in tree['children'] if t['kind'] == 'TRACK')['children'][0], 'POSITION')[0])
+    assert handoff == pytest.approx(pickup+.25/.75)
+    assert offset == pytest.approx(.25/.75)
+    assert np.max(np.abs(pcm[round(offset*sr):round(offset*sr)+80])) > .3
+    count = next(t['children'][0] for t in tree['children'] if t['kind'] == 'TRACK' and
+                 field(t, 'NAME')[0] in ('Décompte', 'Count-in'))
+    assert float(field(count,'POSITION')[0]) == 0.
+    assert float(field(count,'LENGTH')[0]) == pytest.approx(handoff)
+
+
+def test_metronome_is_exact_with_ffmpeg_atempo_fallback(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    p['_rate'] = 1.2
+    p['settings'].update(subdivision=1, exportCount=False)
+    generate(p, tmp_path, monkeypatch)
+    original_run = preparation.run
+    filters = []
+    def without_rubberband(command, **kw):
+        if '-filters' in command:
+            return b' atempo '
+        if '-af' in command:
+            filters.append(command[command.index('-af')+1])
+        return original_run(command, **kw)
+    monkeypatch.setattr(preparation, 'run', without_rubberband)
+    snap = approve(p, tmp_path);out = tmp_path/'result.json'
+    preparation.export_validated(snap, out, ENGINE)
+    _, _, _, pcm, sr = rendered_click(json.loads(out.read_text()))
+    onset = np.flatnonzero((np.abs(pcm[1:]) > .02) & (np.abs(pcm[:-1]) <= .02)) + 1
+    onset = onset[np.r_[True, np.diff(onset) > sr*.05]]
+    np.testing.assert_array_equal(onset[:24], np.round(np.arange(24)*.5/1.2*sr).astype(int)+1)
+    assert len(onset) <= 25
+    assert filters and set(filters) == {'atempo=1.2'}
+
+
+def test_speed_export_keeps_explicit_click_track_offset(tmp_path, monkeypatch):
+    p = project(tmp_path)
+    p['_rate'] = .75
+    p['settings']['exportCount'] = False
+    generate(p, tmp_path, monkeypatch)
+    next(t for t in p['tracks'] if t['role'] == 'guide_click')['offset'] = .06
+    snapshot = approve(p, tmp_path)
+    out = tmp_path / 'result.json'
+    preparation.export_validated(snapshot, out, ENGINE)
+    _, item, _, _, _ = rendered_click(json.loads(out.read_text()))
+    assert float(field(item, 'POSITION')[0]) == pytest.approx(.08)
+
+
+@pytest.mark.parametrize('bad_media', ['unreadable', 'truncated'])
+def test_reaper_export_rejects_bad_existing_guide_without_publishing(tmp_path, monkeypatch, bad_media):
+    p=project(tmp_path)
+    generate(p,tmp_path,monkeypatch)
+    snapshot=approve(p,tmp_path)
+    out=tmp_path/'result.json'
+    preparation.export_validated(snapshot,out,ENGINE)
+    before=json.loads(out.read_text())
+    old=Path(before['path'])
+    initial=old.read_bytes()
+    path=tmp_path/p['guideFiles']['click']
+    if bad_media=='unreadable':
+        path.write_bytes(b'Not a WAV')
+    else:
+        path.write_bytes(path.read_bytes()[:path.stat().st_size//3])
+    with pytest.raises(ValueError,match='Guide audio illisible ou incomplet'):
+        preparation.export_validated(snapshot,out,ENGINE,preflight=True)
+    assert json.loads(out.read_text())==before and old.read_bytes()==initial
+    assert len(list((tmp_path/'Exports').iterdir()))==1
