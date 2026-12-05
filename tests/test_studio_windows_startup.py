@@ -128,3 +128,53 @@ def test_queued_transport_is_dropped_only_after_window_closes(monkeypatch):
     control.IsDisposed=True
     pending.pop()()
     assert received==['open']
+
+
+def test_windows_bridge_waits_for_both_startup_and_smoke_replies(tmp_path):
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node.js required to execute the Windows adapter')
+    adapter = Path(__file__).resolve().parents[1]/'desktop/studio/windows/adapter.js'
+    js = r'''
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const events={}, replies=[], errors=[];
+const ctx=vm.createContext({
+ window:{addEventListener:(name,fn)=>{events[name]=fn;}},
+ console:{error:(...args)=>errors.push(args)},
+});
+vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),ctx);
+const idle=()=>vm.runInContext('windowsBridgeIdle()',ctx);
+const post=m=>ctx.window.webkit.messageHandlers.studio.postMessage(m);
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+(async()=>{
+ assert.equal(idle(),true);
+ post({command:'ready'});  // Shared UI can post before the bridge appears.
+ assert.equal(idle(),false);
+ ctx.window.pywebview={api:{command:m=>new Promise((resolve,reject)=>replies.push({m,resolve,reject}))}};
+ events.pywebviewready();
+ post({command:'ready'});  // The smoke probe does not get to skip a pending reply.
+ await tick();
+ assert.equal(replies.length,2);
+ assert.equal(idle(),false);
+ replies[1].resolve({ok:true});
+ await tick();
+ assert.equal(idle(),false);
+ replies[0].resolve({ok:true});
+ await tick();
+ assert.equal(idle(),true);
+ post({command:'error'});
+ await tick();
+ replies[2].reject(new Error('bridge rejected'));
+ await tick();
+ assert.equal(idle(),true);
+ assert.equal(errors.length,1);
+})();
+'''
+    script=tmp_path/'windows-bridge-test.js'
+    script.write_text(js,encoding='utf-8')
+    result=subprocess.run([node,str(script),str(adapter)],capture_output=True,text=True,timeout=10)
+    assert result.returncode==0,result.stdout+result.stderr

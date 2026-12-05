@@ -4,7 +4,15 @@ window.chrome?.webview?.addEventListener('message', event => {
  if (window.studioReceive) window.studioReceive(event.data);
 });
 const pendingWindowsMessages=[];
-function windowsPost(message){if(window.pywebview?.api?.command)Promise.resolve(window.pywebview.api.command(message)).catch(error=>console.error('Native command failed',error));else pendingWindowsMessages.push(message);}
+let activeWindowsCommands=0;
+function windowsBridgeIdle(){return pendingWindowsMessages.length===0 && activeWindowsCommands===0;}
+function windowsPost(message){
+ if(!window.pywebview?.api?.command){pendingWindowsMessages.push(message);return;}
+ activeWindowsCommands++;
+ Promise.resolve().then(()=>window.pywebview.api.command(message))
+  .catch(error=>console.error('Native command failed',error))
+  .finally(()=>{activeWindowsCommands--;});
+}
 window.webkit={messageHandlers:{studio:{postMessage:windowsPost}}};
 window.addEventListener('pywebviewready',()=>{for(const message of pendingWindowsMessages.splice(0))windowsPost(message);});
 window.addEventListener('DOMContentLoaded',()=>{

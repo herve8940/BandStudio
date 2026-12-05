@@ -65,13 +65,18 @@ def main():
                 assert window.evaluate_js("document.querySelector('.rail [data-view=library]').textContent") == ui_text('Mes morceaux', 'My songs')
                 api._notice="Interface Windows connectée"
                 window.evaluate_js("send('ready')")
+                # The native state can arrive before pywebview has returned the
+                # command's Promise. Do not dispose WebView2 with replies in flight.
                 for _ in range(100):
-                    result['ready']=window.evaluate_js("document.querySelector('#notice').textContent === 'Interface Windows connectée'")
-                    if result['ready']:break
+                    result.update(window.evaluate_js(
+                        "({ready:document.querySelector('#notice').textContent === 'Interface Windows connectée',bridgeIdle:windowsBridgeIdle()})"))
+                    if result['ready'] and result['bridgeIdle']:break
                     time.sleep(.1)
-                assert result['ready']
+                assert result['ready'] and result['bridgeIdle'], result
                 args.gui_smoke.write_text(json.dumps(result),encoding='utf-8')
-            finally:window.destroy()
+            finally:
+                api._stop.set()
+                window.destroy()
         window.events.loaded+=check
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER']=True
     webview.start(gui='edgechromium',debug=False,private_mode=True)

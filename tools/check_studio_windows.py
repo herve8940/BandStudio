@@ -35,6 +35,7 @@ def check(archive,report):
         assert baseline.returncode!=0 and 'Failed to resolve Python.Runtime.Loader.Initialize' in baseline.stderr, 'The downloaded-DLL regression was not reproduced'
         print('Reproduced the reported Python.Runtime.Loader.Initialize failure with ZoneId=3.')
         for flag,target,timeout in [('--gui-smoke',report/'interface.json',120),('--smoke',root/'Test technique',180),('--gui-smoke',report/'interface-restart.json',120)]:
+            print(f'Testing {flag} ({target.stem})', flush=True)
             result=subprocess.run([str(python),str(launcher),flag,str(target)],cwd=root,env=env,capture_output=True,encoding='utf-8',errors='replace',timeout=timeout)
             print(result.stdout);print(result.stderr)
             logname=target.stem if flag=='--gui-smoke' else flag[2:]
@@ -44,7 +45,7 @@ def check(archive,report):
         smoke=json.loads((root/'Test technique/smoke-result.json').read_text())
         gui=json.loads((report/'interface.json').read_text())
         restart=json.loads((report/'interface-restart.json').read_text())
-        assert smoke['passed'] and gui['ready'] and gui['bridge']=='function' and restart['ready']
+        assert smoke['passed'] and all(row['ready'] and row['bridge']=='function' and row['bridgeIdle'] for row in (gui,restart))
         assert not any(Path(str(path)+':Zone.Identifier').exists() for path in marked)
         assert unrelated_stream.read_bytes()==zone, 'An unrelated file was unblocked'
         (report/'downloaded-runtime.json').write_text(json.dumps({'reproduced':True,'libraries':len(marked),'gui_ready':gui['ready'],'restart_ready':restart['ready'],'unrelated_file_unchanged':True},indent=2),encoding='utf-8')
